@@ -2,6 +2,7 @@
 package com.cosmotrinity.cosmonavigator
 
 import android.os.Bundle
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -50,10 +51,13 @@ private enum class LaunchScreen {
 
 class MainActivity : ComponentActivity() {
 
+    private var sharedTestMessage by mutableStateOf("")
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         enableEdgeToEdge()
+        sharedTestMessage = readSharedTestMessage(intent)
 
         setContent {
             CosmoNavigatorTheme {
@@ -254,7 +258,9 @@ class MainActivity : ComponentActivity() {
                             LaunchScreen.APP -> {
                                 CosmoNavigatorApp(
                                     dataStore = dataStore,
-                                    taskViewModelFactory = taskViewModelFactory
+                                    taskViewModelFactory = taskViewModelFactory,
+                                    sharedTestMessage = sharedTestMessage,
+                                    onSharedTestMessageConsumed = { sharedTestMessage = "" }
                                 )
                             }
                         }
@@ -262,6 +268,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        sharedTestMessage = readSharedTestMessage(intent)
+    }
+
+    private fun readSharedTestMessage(intent: Intent?): String {
+        if (intent?.action != Intent.ACTION_SEND) return ""
+        if (intent.type != "text/plain") return ""
+        return intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
     }
 }
 

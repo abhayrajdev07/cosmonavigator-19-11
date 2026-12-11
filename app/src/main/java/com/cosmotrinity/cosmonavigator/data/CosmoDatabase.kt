@@ -11,6 +11,8 @@ import com.cosmotrinity.cosmonavigator.data.dailyhistory.DailyHistoryDao
 import com.cosmotrinity.cosmonavigator.data.dailyhistory.DailyHistoryEntity
 import com.cosmotrinity.cosmonavigator.data.sleep.DailySleepRecordDao
 import com.cosmotrinity.cosmonavigator.data.sleep.DailySleepRecordEntity
+import com.cosmotrinity.cosmonavigator.data.sundaytimetable.SundayTimetableDao
+import com.cosmotrinity.cosmonavigator.data.sundaytimetable.SundayTimetableEntity
 import com.cosmotrinity.cosmonavigator.data.studytask.StudyTaskDao
 import com.cosmotrinity.cosmonavigator.data.studytask.StudyTaskEntity
 import com.cosmotrinity.cosmonavigator.data.timetable.DailyStudySessionEntity
@@ -26,6 +28,8 @@ import com.cosmotrinity.cosmonavigator.data.upsc.subject.UpscSubjectDao
 import com.cosmotrinity.cosmonavigator.data.upsc.subject.UpscSubjectEntity
 import com.cosmotrinity.cosmonavigator.data.vault.VaultResourceDao
 import com.cosmotrinity.cosmonavigator.data.vault.VaultResourceEntity
+import com.cosmotrinity.cosmonavigator.data.testperformance.TestPerformanceDao
+import com.cosmotrinity.cosmonavigator.data.testperformance.TestPerformanceEntity
 
 @Database(
     entities = [
@@ -40,11 +44,13 @@ import com.cosmotrinity.cosmonavigator.data.vault.VaultResourceEntity
         DailyHistoryEntity::class,
         DailyHistoryActivityEntity::class,
         DailySleepRecordEntity::class,
+        SundayTimetableEntity::class,
 
         // COSMOVault
-        VaultResourceEntity::class
+        VaultResourceEntity::class,
+        TestPerformanceEntity::class
     ],
-    version = 10,
+    version = 12,
     exportSchema = false
 )
 abstract class CosmoDatabase : RoomDatabase() {
@@ -63,8 +69,12 @@ abstract class CosmoDatabase : RoomDatabase() {
 
     abstract fun dailySleepRecordDao(): DailySleepRecordDao
 
+    abstract fun sundayTimetableDao(): SundayTimetableDao
+
     // COSMOVault DAO
     abstract fun vaultResourceDao(): VaultResourceDao
+
+    abstract fun testPerformanceDao(): TestPerformanceDao
 
     companion object {
 
@@ -474,6 +484,68 @@ abstract class CosmoDatabase : RoomDatabase() {
             }
         }
 
+        // VERSION 10 -> 11
+        // Adds an independent Sunday-only timetable. Existing daily activities remain untouched.
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `sunday_timetable_activities` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `startTimeMinutes` INTEGER NOT NULL,
+                        `endTimeMinutes` INTEGER NOT NULL,
+                        `activityType` TEXT NOT NULL,
+                        `countsAsStudy` INTEGER NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `isEnabled` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sunday_timetable_activities_sortOrder` ON `sunday_timetable_activities` (`sortOrder`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sunday_timetable_activities_isEnabled` ON `sunday_timetable_activities` (`isEnabled`)")
+            }
+        }
+
+        // VERSION 11 -> 12: adds test performance records without modifying existing Vault data.
+        private val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `test_performance_records` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `targetExamYear` INTEGER NOT NULL,
+                        `subjectId` INTEGER,
+                        `subjectName` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `testTitle` TEXT NOT NULL,
+                        `testCategory` TEXT NOT NULL,
+                        `testType` TEXT NOT NULL,
+                        `testDate` TEXT NOT NULL,
+                        `testTime` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `marksObtained` REAL,
+                        `maximumMarks` REAL,
+                        `questionsAsked` INTEGER,
+                        `questionsAttempted` INTEGER,
+                        `rank` TEXT NOT NULL,
+                        `highestMarks` REAL,
+                        `lowestMarks` REAL,
+                        `venue` TEXT NOT NULL,
+                        `syllabus` TEXT NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `attachmentUris` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_test_performance_records_targetExamYear_testDate` ON `test_performance_records` (`targetExamYear`, `testDate`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_test_performance_records_subjectId` ON `test_performance_records` (`subjectId`)")
+            }
+        }
+
         // DATABASE INITIALIZATION
         fun getDatabase(context: Context): CosmoDatabase {
 
@@ -493,7 +565,9 @@ abstract class CosmoDatabase : RoomDatabase() {
                         MIGRATION_6_7,
                         MIGRATION_7_8,
                         MIGRATION_8_9,
-                        MIGRATION_9_10
+                        MIGRATION_9_10,
+                        MIGRATION_10_11,
+                        MIGRATION_11_12
                     )
                     .build()
 

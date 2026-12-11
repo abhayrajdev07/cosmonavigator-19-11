@@ -12,6 +12,9 @@ import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableEntity
 import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableCompletionEntity
 import com.cosmotrinity.cosmonavigator.data.timetable.DailyStudySessionEntity
 import com.cosmotrinity.cosmonavigator.data.sleep.DailySleepRecordEntity
+import com.cosmotrinity.cosmonavigator.data.sundaytimetable.SundayTimetableEntity
+import com.cosmotrinity.cosmonavigator.data.testperformance.TestPerformanceEntity
+import com.cosmotrinity.cosmonavigator.data.vault.VaultResourceEntity
 
 /**
  * Complete data structure for CosmoNavigator encrypted backup.
@@ -29,6 +32,16 @@ import com.cosmotrinity.cosmonavigator.data.sleep.DailySleepRecordEntity
  * - Actual study sessions
  * - Daily sleep records
  */
+enum class CosmoBackupCategory(val title: String) {
+    PROFILE("Profile & Goals"),
+    UPSC("UPSC Subjects & Lectures"),
+    CALENDAR("Calendar & Study History"),
+    TIMETABLE("Daily & Sunday Timetables"),
+    SLEEP("Sleep Records"),
+    TEST_PERFORMANCE("Test Performance"),
+    COSMOVault("CosmoVault Structure & Metadata")
+}
+
 data class CosmoBackupData(
 
     val formatVersion: Int = CURRENT_FORMAT_VERSION,
@@ -66,11 +79,41 @@ data class CosmoBackupData(
     val dailyStudySessions: List<DailyStudySessionEntity> = emptyList(),
 
     // Daily sleep records
-    val dailySleepRecords: List<DailySleepRecordEntity> = emptyList()
+    val dailySleepRecords: List<DailySleepRecordEntity> = emptyList(),
+
+    // Sunday-only timetable activities
+    val sundayTimetableActivities: List<SundayTimetableEntity> = emptyList(),
+
+    val testPerformanceRecords: List<TestPerformanceEntity> = emptyList(),
+
+    // CosmoVault structure and metadata only. Binary file contents are never backed up.
+    val vaultResources: List<VaultResourceEntity> = emptyList(),
+    @Deprecated("Binary file payloads are not included in current backups.")
+    val fileEntries: List<CosmoBackupFileEntry> = emptyList(),
+
+    // Missing in legacy backups means all sections available in that version.
+    val includedCategories: List<String> = CosmoBackupCategory.entries.map { it.name }
 
 ) {
 
     companion object {
-        const val CURRENT_FORMAT_VERSION = 4
+        const val CURRENT_FORMAT_VERSION = 8
     }
 }
+
+
+/**
+ * Binary file payload included in the encrypted backup.
+ * ownerType is VAULT or TEST_ATTACHMENT.
+ * For TEST_ATTACHMENT, ownerId is the TestPerformanceEntity ID and attachmentIndex
+ * preserves the order of the pipe-separated attachment list.
+ */
+data class CosmoBackupFileEntry(
+    val ownerType: String,
+    val ownerId: Int,
+    val attachmentIndex: Int = -1,
+    val relativePath: String = "",
+    val fileName: String,
+    val mimeType: String = "",
+    val contentBase64: String
+)

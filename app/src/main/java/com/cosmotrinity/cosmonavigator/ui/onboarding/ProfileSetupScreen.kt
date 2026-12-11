@@ -4,6 +4,9 @@ package com.cosmotrinity.cosmonavigator.ui.onboarding
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.OpenableColumns
+import java.io.File
+import java.io.FileOutputStream
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -126,9 +129,13 @@ fun ProfileSetupScreen(
     }
 
     val imagePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
-        profileImageUri = uri
+        if (uri != null) {
+            profileImageUri = runCatching {
+                copyProfileSetupImageToPrivateStorage(context, uri)
+            }.getOrElse { null }
+        }
     }
 
     LaunchedEffect(profileImageUri) {
@@ -266,7 +273,7 @@ fun ProfileSetupScreen(
                                 .clip(CircleShape)
                                 .background(CosmicSurfaceVariant)
                                 .clickable {
-                                    imagePicker.launch("image/*")
+                                    imagePicker.launch(arrayOf("image/*"))
                                 },
                             contentAlignment = Alignment.Center
                         ) {
@@ -299,7 +306,7 @@ fun ProfileSetupScreen(
                                 )
                                 .background(CosmicPrimary, CircleShape)
                                 .clickable {
-                                    imagePicker.launch("image/*")
+                                    imagePicker.launch(arrayOf("image/*"))
                                 },
                             contentAlignment = Alignment.Center
                         ) {
@@ -532,3 +539,28 @@ private fun profileFieldColors() =
         focusedContainerColor = CosmicSurface,
         unfocusedContainerColor = CosmicSurface
     )
+
+
+/**
+ * Copies a picked profile image into app-private storage immediately.
+ * The saved file:// URI no longer depends on temporary MediaDocumentsProvider grants.
+ */
+private fun copyProfileSetupImageToPrivateStorage(context: android.content.Context, source: Uri): Uri {
+    val folder = File(context.filesDir, "profile_images").apply { if (!exists()) mkdirs() }
+    val resolver = context.contentResolver
+    val displayName = resolver.query(source, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        ?.takeIf { !it.isNullOrBlank() }
+    val extension = displayName?.substringAfterLast('.', "")?.takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) }
+        ?: "img"
+    val destination = File.createTempFile("profile_${System.currentTimeMillis()}_", ".$extension", folder)
+    try {
+        resolver.openInputStream(source)?.use { input ->
+            FileOutputStream(destination).use { output -> input.copyTo(output) }
+        } ?: throw java.io.IOException("Unable to open the selected profile photo.")
+        return Uri.fromFile(destination)
+    } catch (error: Exception) {
+        destination.delete()
+        throw error
+    }
+}

@@ -12,6 +12,9 @@ import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableEntity
 import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableCompletionEntity
 import com.cosmotrinity.cosmonavigator.data.timetable.DailyStudySessionEntity
 import com.cosmotrinity.cosmonavigator.data.sleep.DailySleepRecordEntity
+import com.cosmotrinity.cosmonavigator.data.sundaytimetable.SundayTimetableEntity
+import com.cosmotrinity.cosmonavigator.data.testperformance.TestPerformanceEntity
+import com.cosmotrinity.cosmonavigator.data.vault.VaultResourceEntity
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -22,6 +25,7 @@ object CosmoBackupJson {
 
         val root = JSONObject().apply {
             put("formatVersion", backup.formatVersion)
+            put("includedCategories", JSONArray(backup.includedCategories))
             put("exportedAt", backup.exportedAt)
             put("onboardingCompleted", backup.onboardingCompleted)
             put("profileImageBase64", backup.profileImageBase64 ?: JSONObject.NULL)
@@ -158,6 +162,66 @@ object CosmoBackupJson {
                 }
             })
 
+            // SUNDAY-ONLY TIMETABLE ACTIVITIES
+            put("sundayTimetableActivities", JSONArray().apply {
+                backup.sundayTimetableActivities.forEach { activity ->
+                    put(JSONObject().apply {
+                        put("id", activity.id)
+                        put("title", activity.title)
+                        put("startTimeMinutes", activity.startTimeMinutes)
+                        put("endTimeMinutes", activity.endTimeMinutes)
+                        put("activityType", activity.activityType)
+                        put("countsAsStudy", activity.countsAsStudy)
+                        put("sortOrder", activity.sortOrder)
+                        put("notes", activity.notes)
+                        put("isEnabled", activity.isEnabled)
+                        put("createdAt", activity.createdAt)
+                        put("updatedAt", activity.updatedAt)
+                    })
+                }
+            })
+
+            // TEST PERFORMANCE RECORDS
+            put("testPerformanceRecords", JSONArray().apply {
+                backup.testPerformanceRecords.forEach { record ->
+                    put(JSONObject().apply {
+                        put("id", record.id); put("targetExamYear", record.targetExamYear)
+                        put("subjectId", record.subjectId ?: JSONObject.NULL); put("subjectName", record.subjectName)
+                        put("category", record.category); put("testTitle", record.testTitle)
+                        put("testCategory", record.testCategory); put("testType", record.testType)
+                        put("testDate", record.testDate); put("testTime", record.testTime); put("status", record.status)
+                        put("marksObtained", record.marksObtained ?: JSONObject.NULL); put("maximumMarks", record.maximumMarks ?: JSONObject.NULL)
+                        put("questionsAsked", record.questionsAsked ?: JSONObject.NULL); put("questionsAttempted", record.questionsAttempted ?: JSONObject.NULL)
+                        put("rank", record.rank); put("highestMarks", record.highestMarks ?: JSONObject.NULL); put("lowestMarks", record.lowestMarks ?: JSONObject.NULL)
+                        put("venue", record.venue); put("syllabus", record.syllabus); put("notes", record.notes)
+                        put("attachmentUris", record.attachmentUris); put("createdAt", record.createdAt); put("updatedAt", record.updatedAt)
+                    })
+                }
+            })
+
+            // COSMOVault metadata only. Binary file contents are deliberately excluded.
+            put("vaultResources", JSONArray().apply {
+                backup.vaultResources.forEach { resource ->
+                    put(JSONObject().apply {
+                        put("id", resource.id)
+                        put("targetExamYear", resource.targetExamYear)
+                        put("subjectId", resource.subjectId)
+                        put("category", resource.category)
+                        put("subjectName", resource.subjectName)
+                        put("folderName", resource.folderName)
+                        put("title", resource.title)
+                        put("originalFileName", resource.originalFileName)
+                        put("storedFileName", resource.storedFileName)
+                        put("mimeType", resource.mimeType)
+                        put("relativePath", resource.relativePath)
+                        put("resourceType", resource.resourceType)
+                        put("fileSizeBytes", resource.fileSizeBytes)
+                        put("isFavorite", resource.isFavorite)
+                        put("createdAt", resource.createdAt)
+                        put("updatedAt", resource.updatedAt)
+                    })
+                }
+            })
             // DAILY COMPLETION RECORDS
             put("dailyTimetableCompletions", JSONArray().apply {
                 backup.dailyTimetableCompletions.forEach { completion ->
@@ -429,6 +493,57 @@ object CosmoBackupJson {
                 }
             }
 
+            // SUNDAY TIMETABLE ACTIVITIES
+            // Optional so backups created before format version 5 remain compatible.
+            val sundayActivitiesJson =
+                root.optJSONArray("sundayTimetableActivities") ?: JSONArray()
+
+            val sundayTimetableActivities = buildList {
+                for (i in 0 until sundayActivitiesJson.length()) {
+                    val item = sundayActivitiesJson.getJSONObject(i)
+                    add(
+                        SundayTimetableEntity(
+                            id = item.getInt("id"),
+                            title = item.getString("title"),
+                            startTimeMinutes = item.getInt("startTimeMinutes"),
+                            endTimeMinutes = item.getInt("endTimeMinutes"),
+                            activityType = item.getString("activityType"),
+                            countsAsStudy = item.getBoolean("countsAsStudy"),
+                            sortOrder = item.getInt("sortOrder"),
+                            notes = item.getString("notes"),
+                            isEnabled = item.getBoolean("isEnabled"),
+                            createdAt = item.getLong("createdAt"),
+                            updatedAt = item.getLong("updatedAt")
+                        )
+                    )
+                }
+            }
+
+            // TEST PERFORMANCE RECORDS (optional for older backups)
+            val testRecordsJson = root.optJSONArray("testPerformanceRecords") ?: JSONArray()
+            val testPerformanceRecords = buildList {
+                for (i in 0 until testRecordsJson.length()) {
+                    val item = testRecordsJson.getJSONObject(i)
+                    add(TestPerformanceEntity(
+                        id = item.getInt("id"), targetExamYear = item.getInt("targetExamYear"),
+                        subjectId = if (item.isNull("subjectId")) null else item.getInt("subjectId"),
+                        subjectName = item.getString("subjectName"), category = item.getString("category"),
+                        testTitle = item.getString("testTitle"), testCategory = item.getString("testCategory"),
+                        testType = item.getString("testType"), testDate = item.getString("testDate"),
+                        testTime = item.getString("testTime"), status = item.getString("status"),
+                        marksObtained = if (item.isNull("marksObtained")) null else item.getDouble("marksObtained"),
+                        maximumMarks = if (item.isNull("maximumMarks")) null else item.getDouble("maximumMarks"),
+                        questionsAsked = if (item.isNull("questionsAsked")) null else item.getInt("questionsAsked"),
+                        questionsAttempted = if (item.isNull("questionsAttempted")) null else item.getInt("questionsAttempted"),
+                        rank = item.getString("rank"),
+                        highestMarks = if (item.isNull("highestMarks")) null else item.getDouble("highestMarks"),
+                        lowestMarks = if (item.isNull("lowestMarks")) null else item.getDouble("lowestMarks"),
+                        venue = item.getString("venue"), syllabus = item.getString("syllabus"), notes = item.getString("notes"),
+                        attachmentUris = item.getString("attachmentUris"), createdAt = item.getLong("createdAt"), updatedAt = item.getLong("updatedAt")
+                    ))
+                }
+            }
+
             // DAILY SLEEP RECORDS
             // Optional so older backups remain compatible.
             val sleepRecordsJson =
@@ -454,13 +569,42 @@ object CosmoBackupJson {
                 }
             }
 
+            // COSMOVault metadata (optional in backups before version 7).
+            val vaultJson = root.optJSONArray("vaultResources") ?: JSONArray()
+            val vaultResources = buildList {
+                for (i in 0 until vaultJson.length()) {
+                    val item = vaultJson.getJSONObject(i)
+                    add(VaultResourceEntity(
+                        id = item.getInt("id"),
+                        targetExamYear = item.getInt("targetExamYear"),
+                        subjectId = item.getInt("subjectId"),
+                        category = item.getString("category"),
+                        subjectName = item.getString("subjectName"),
+                        folderName = item.getString("folderName"),
+                        title = item.getString("title"),
+                        originalFileName = item.optString("originalFileName", ""),
+                        storedFileName = item.optString("storedFileName", ""),
+                        mimeType = item.optString("mimeType", ""),
+                        relativePath = item.optString("relativePath", ""),
+                        resourceType = item.optString("resourceType", "FILE"),
+                        fileSizeBytes = item.optLong("fileSizeBytes", 0L),
+                        isFavorite = item.optBoolean("isFavorite", false),
+                        createdAt = item.optLong("createdAt", System.currentTimeMillis()),
+                        updatedAt = item.optLong("updatedAt", System.currentTimeMillis())
+                    ))
+                }
+            }
+
+            // Ignore legacy binary payloads from version 7 backups.
+            val fileEntries = emptyList<CosmoBackupFileEntry>()
+
             val backup = CosmoBackupData(
                 formatVersion = version,
                 exportedAt = root.getLong("exportedAt"),
                 profile = profile,
                 goals = goals,
                 onboardingCompleted = root.getBoolean("onboardingCompleted"),
-                profileImageBase64 = root.optionalString("profileImageBase64"),
+                profileImageBase64 = root.optionalString("profileImageBase64"), // Profile photo is the only portable binary payload.
                 subjects = subjects,
                 lectures = lectures,
                 dailyHistory = dailyHistory,
@@ -469,7 +613,14 @@ object CosmoBackupJson {
                 dailyTimetableActivities = dailyTimetableActivities,
                 dailyTimetableCompletions = dailyTimetableCompletions,
                 dailyStudySessions = dailyStudySessions,
-                dailySleepRecords = dailySleepRecords
+                dailySleepRecords = dailySleepRecords,
+                sundayTimetableActivities = sundayTimetableActivities,
+                testPerformanceRecords = testPerformanceRecords,
+                vaultResources = vaultResources,
+                fileEntries = fileEntries,
+                includedCategories = root.optJSONArray("includedCategories")?.let { array ->
+                    buildList { for (i in 0 until array.length()) add(array.getString(i)) }
+                } ?: CosmoBackupCategory.entries.map { it.name }
             )
 
             validate(backup)
@@ -634,6 +785,52 @@ object CosmoBackupJson {
             timetableActivityIds.size == backup.dailyTimetableActivities.size
         ) {
             "Duplicate timetable activity IDs found."
+        }
+
+        // SUNDAY TIMETABLE VALIDATION
+        require(
+            backup.sundayTimetableActivities.all {
+                it.id > 0 && it.title.isNotBlank() &&
+                    it.startTimeMinutes in 0..1439 &&
+                    it.endTimeMinutes in 0..2879 &&
+                    it.endTimeMinutes > it.startTimeMinutes
+            }
+        ) { "Invalid Sunday timetable activity." }
+
+        require(
+            backup.sundayTimetableActivities.map { it.id }.distinct().size ==
+                backup.sundayTimetableActivities.size
+        ) { "Duplicate Sunday timetable activity IDs found." }
+
+        require(backup.testPerformanceRecords.all {
+            it.id > 0 && it.targetExamYear in 2020..2100 &&
+                it.subjectName.isNotBlank() && it.testTitle.isNotBlank() &&
+                    it.testDate.isNotBlank() &&
+                    it.status in setOf("Upcoming", "Done", "Not Done", "Missed") &&
+                (it.marksObtained == null || it.marksObtained >= 0.0) &&
+                (it.maximumMarks == null || it.maximumMarks > 0.0)
+        }) { "Invalid test performance record." }
+        require(backup.testPerformanceRecords.map { it.id }.distinct().size == backup.testPerformanceRecords.size) {
+            "Duplicate test performance record IDs found."
+        }
+        require(backup.includedCategories.distinct().size == backup.includedCategories.size &&
+            backup.includedCategories.all { name -> CosmoBackupCategory.entries.any { it.name == name } }) {
+            "Backup contains an unknown data category."
+        }
+        require(backup.vaultResources.map { it.id }.distinct().size == backup.vaultResources.size) {
+            "Duplicate CosmoVault resource IDs found."
+        }
+        require(backup.vaultResources.all {
+            it.id > 0 && it.targetExamYear in 2020..2100 &&
+                it.title.isNotBlank() && it.fileSizeBytes >= 0L
+        }) { "Invalid CosmoVault resource metadata." }
+        require(backup.fileEntries.all {
+            it.ownerType in setOf("VAULT", "TEST_ATTACHMENT") &&
+                it.ownerId > 0 && it.fileName.isNotBlank() &&
+                it.contentBase64.isNotBlank()
+        }) { "Invalid backup file entry." }
+        require(backup.fileEntries.map { Triple(it.ownerType, it.ownerId, it.attachmentIndex) }.distinct().size == backup.fileEntries.size) {
+            "Duplicate backup file entries found."
         }
 
         // COMPLETION VALIDATION

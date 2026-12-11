@@ -1,10 +1,14 @@
 
-package com.cosmotrinity.cosmonavigator.ui.more
+package com.cosmotrinity.cosmonavigator.more
+
 
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.OpenableColumns
+import java.io.File
+import java.io.FileOutputStream
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -204,16 +208,10 @@ fun ProfileScreen(
 
         if (uri != null) {
             try {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-
-                profileImageUri = uri.toString()
+                profileImageUri = copyProfileScreenImageToPrivateStorage(context, uri).toString()
                 saveMessage = ""
-
             } catch (exception: Exception) {
-                saveMessage = "Unable to access selected photo."
+                saveMessage = "Unable to copy selected photo: ${exception.message ?: "file access denied"}"
             }
         }
     }
@@ -790,4 +788,29 @@ private fun Long.toDisplayDate(): String {
     }
 
     return formatter.format(Date(this))
+}
+
+
+/**
+ * Keeps profile photos in app-private storage so backup and profile loading
+ * never rely on a temporary external document-provider permission.
+ */
+private fun copyProfileScreenImageToPrivateStorage(context: android.content.Context, source: Uri): Uri {
+    val folder = File(context.filesDir, "profile_images").apply { if (!exists()) mkdirs() }
+    val resolver = context.contentResolver
+    val displayName = resolver.query(source, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        ?.takeIf { !it.isNullOrBlank() }
+    val extension = displayName?.substringAfterLast('.', "")?.takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) }
+        ?: "img"
+    val destination = File.createTempFile("profile_${System.currentTimeMillis()}_", ".$extension", folder)
+    try {
+        resolver.openInputStream(source)?.use { input ->
+            FileOutputStream(destination).use { output -> input.copyTo(output) }
+        } ?: throw java.io.IOException("Unable to open the selected profile photo.")
+        return Uri.fromFile(destination)
+    } catch (error: Exception) {
+        destination.delete()
+        throw error
+    }
 }

@@ -28,12 +28,13 @@ import com.cosmotrinity.cosmonavigator.data.upsc.lecture.UpscLectureRepository
 import com.cosmotrinity.cosmonavigator.data.upsc.subject.UpscSubjectRepository
 import com.cosmotrinity.cosmonavigator.data.vault.VaultResourceRepository
 import com.cosmotrinity.cosmonavigator.data.vault.VaultFileManager
+import com.cosmotrinity.cosmonavigator.data.testperformance.TestPerformanceRepository
 
 import com.cosmotrinity.cosmonavigator.ui.calendar.CalendarScreen
 import com.cosmotrinity.cosmonavigator.ui.components.CosmoBottomBar
 import com.cosmotrinity.cosmonavigator.ui.dashboard.DashboardScreen
-import com.cosmotrinity.cosmonavigator.ui.more.MoreScreen
-import com.cosmotrinity.cosmonavigator.ui.more.ProfileScreen
+import com.cosmotrinity.cosmonavigator.more.MoreScreen
+import com.cosmotrinity.cosmonavigator.more.ProfileScreen
 import com.cosmotrinity.cosmonavigator.ui.planner.PlannerScreen
 import com.cosmotrinity.cosmonavigator.ui.planner.StudyTaskViewModelFactory
 import com.cosmotrinity.cosmonavigator.ui.vault.VaultScreen
@@ -43,7 +44,9 @@ private const val SWIPE_THRESHOLD = 100f
 @Composable
 fun CosmoNavigatorApp(
     dataStore: DataStoreManager,
-    taskViewModelFactory: StudyTaskViewModelFactory
+    taskViewModelFactory: StudyTaskViewModelFactory,
+    sharedTestMessage: String = "",
+    onSharedTestMessageConsumed: () -> Unit = {}
 ) {
 
     val context = LocalContext.current.applicationContext
@@ -98,6 +101,10 @@ fun CosmoNavigatorApp(
     // COSMOVault FILE MANAGER
     val vaultFileManager = remember(context) {
         VaultFileManager(context)
+    }
+
+    val testPerformanceRepository = remember(database) {
+        TestPerformanceRepository(database.testPerformanceDao())
     }
 
     // CAPTURE TODAY'S HISTORY WHEN THE APP OPENS
@@ -206,6 +213,9 @@ fun CosmoNavigatorApp(
                     sleepRecordRepository = sleepRecordRepository,
                     vaultResourceRepository = vaultResourceRepository,
                     vaultFileManager = vaultFileManager,
+                    testPerformanceRepository = testPerformanceRepository,
+                    sharedTestMessage = sharedTestMessage,
+                    onSharedTestMessageConsumed = onSharedTestMessageConsumed,
                     onProfileClick = {
                         showProfile = true
                     }
@@ -227,6 +237,9 @@ private fun DestinationContent(
     sleepRecordRepository: DailySleepRecordRepository,
     vaultResourceRepository: VaultResourceRepository,
     vaultFileManager: VaultFileManager,
+    testPerformanceRepository: TestPerformanceRepository,
+    sharedTestMessage: String,
+    onSharedTestMessageConsumed: () -> Unit,
     onProfileClick: () -> Unit
 ) {
 
@@ -261,7 +274,10 @@ private fun DestinationContent(
                 dataStore = dataStore,
                 subjectRepository = subjectRepository,
                 resourceRepository = vaultResourceRepository,
-                fileManager = vaultFileManager
+                fileManager = vaultFileManager,
+                testPerformanceRepository = testPerformanceRepository,
+                sharedTestMessage = sharedTestMessage,
+                onSharedTestMessageConsumed = onSharedTestMessageConsumed
             )
         }
 

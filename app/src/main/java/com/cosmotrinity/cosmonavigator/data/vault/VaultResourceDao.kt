@@ -87,6 +87,16 @@ interface VaultResourceDao {
         year: Int
     ): Flow<List<VaultResourceEntity>>
 
+    // Backup/restore support.
+    @Query("SELECT * FROM vault_resources ORDER BY id ASC")
+    suspend fun getAllForBackup(): List<VaultResourceEntity>
+
+    @Query("DELETE FROM vault_resources")
+    suspend fun deleteAllForBackup()
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAllForBackup(resources: List<VaultResourceEntity>)
+
     // Insert resource
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertResource(

@@ -1,5 +1,5 @@
 
-package com.cosmotrinity.cosmonavigator.ui.more
+package com.cosmotrinity.cosmonavigator.more
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -47,11 +47,14 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.cosmotrinity.cosmonavigator.data.CosmoDatabase
 import com.cosmotrinity.cosmonavigator.data.DataStoreManager
 import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableRepository
+import com.cosmotrinity.cosmonavigator.data.sundaytimetable.SundayTimetableRepository
 import com.cosmotrinity.cosmonavigator.data.StoredAspirantGoals
 import com.cosmotrinity.cosmonavigator.data.StoredAspirantProfile
 import com.cosmotrinity.cosmonavigator.data.backup.CosmoBackupManager
+import com.cosmotrinity.cosmonavigator.data.backup.CosmoBackupCategory
 import com.cosmotrinity.cosmonavigator.ui.theme.*
 import com.cosmotrinity.cosmonavigator.ui.timetable.DailyTimetableEditorScreen
+import com.cosmotrinity.cosmonavigator.ui.timetable.SundayTimetableEditorScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -64,7 +67,8 @@ private enum class BackupDialog {
 }
 
 private const val BACKUP_PASSWORD_LENGTH = 8
-private const val COSMONAVIGATOR_DOWNLOAD_URL = "https://cosmotrinity.com/cosmonavigator/"
+private const val COSMONAVIGATOR_WEBSITE_URL = "https://cosmotrinity.com/cosmonavigator"
+private const val COSMONAVIGATOR_UPDATE_URL = "https://cosmotrinity.com/cosmonavigator/download/index.html"
 private const val COSMONAVIGATOR_SUPPORT_EMAIL = "cosmonavigatorupsc@gmail.com"
 
 private fun isValidBackupPassword(password: String): Boolean {
@@ -104,20 +108,28 @@ fun MoreScreen(
     )
 
     var showPassword by remember {
-        mutableStateOf(true)
+        mutableStateOf(false)
     }
 
     var showConfirmPassword by remember {
-        mutableStateOf(true)
+        mutableStateOf(false)
     }
 
     var showTimetableEditor by remember {
         mutableStateOf(false)
     }
+    var showSundayTimetableEditor by remember {
+        mutableStateOf(false)
+    }
 
     var showDownloadQr by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
-    val downloadQrBitmap = remember { createDownloadQrBitmap(COSMONAVIGATOR_DOWNLOAD_URL) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showHowItWorksDialog by remember { mutableStateOf(false) }
+    var showFeedbackDialog by remember { mutableStateOf(false) }
+    var feedbackRating by remember { mutableIntStateOf(0) }
+    var feedbackMessage by remember { mutableStateOf("") }
+    val downloadQrBitmap = remember { createDownloadQrBitmap(COSMONAVIGATOR_WEBSITE_URL) }
 
     val profile by dataStore.profileFlow.collectAsState(
         initial = StoredAspirantProfile()
@@ -150,6 +162,9 @@ fun MoreScreen(
     var isProcessing by remember {
         mutableStateOf(false)
     }
+    val selectedBackupCategories = remember {
+        CosmoBackupCategory.entries.toSet()
+    }
 
     val database = remember {
         CosmoDatabase.getDatabase(context)
@@ -159,6 +174,10 @@ fun MoreScreen(
         DailyTimetableRepository(
             database.dailyTimetableDao()
         )
+    }
+
+    val sundayTimetableRepository = remember {
+        SundayTimetableRepository(database.sundayTimetableDao())
     }
 
     val backupManager = remember {
@@ -178,10 +197,10 @@ fun MoreScreen(
     }
 
     fun shareApp() {
-        val shareText = "CosmoNavigator 1.0\nOfficial download: $COSMONAVIGATOR_DOWNLOAD_URL"
+        val shareText = "CosmoNavigator 1.1\nFirst Update Release: 12 December 2026\nDownload the latest version: $COSMONAVIGATOR_WEBSITE_URL"
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "CosmoNavigator 1.0")
+            putExtra(Intent.EXTRA_SUBJECT, "CosmoNavigator 1.1")
             putExtra(Intent.EXTRA_TEXT, shareText)
         }
         context.startActivity(Intent.createChooser(shareIntent, "Share CosmoNavigator"))
@@ -248,13 +267,55 @@ fun MoreScreen(
         }
     }
 
+    fun sendFeedbackEmail() {
+        if (feedbackRating !in 1..5) {
+            showMessage("Please select a star rating from 1 to 5.")
+            return
+        }
+
+        val stars = buildString {
+            repeat(5) { index ->
+                append(if (index < feedbackRating) "★" else "☆")
+            }
+        }
+
+        val emailBody = buildString {
+            appendLine("CosmoNavigator App Feedback")
+            appendLine()
+            appendLine("Rating: $stars ($feedbackRating/5)")
+            appendLine("App version: 1.1")
+            appendLine()
+            appendLine("Feedback:")
+            appendLine(feedbackMessage.trim().ifBlank { "No additional comments." })
+            appendLine()
+            appendLine("Thank you,")
+            appendLine("CosmoNavigator User")
+        }
+
+        val feedbackIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "message/rfc822"
+            putExtra(Intent.EXTRA_EMAIL, arrayOf(COSMONAVIGATOR_SUPPORT_EMAIL))
+            putExtra(Intent.EXTRA_SUBJECT, "CosmoNavigator Feedback - $stars ($feedbackRating/5)")
+            putExtra(Intent.EXTRA_TEXT, emailBody)
+        }
+
+        try {
+            context.startActivity(
+                Intent.createChooser(feedbackIntent, "Send CosmoNavigator Feedback")
+            )
+            showFeedbackDialog = false
+        } catch (_: Exception) {
+            showMessage("No compatible email app found. Please install or configure an email app.")
+        }
+    }
+
     fun resetBackupDialog() {
         dialogMode = BackupDialog.NONE
         password = ""
         confirmPassword = ""
         selectedBackupUri = null
-        showPassword = true
-        showConfirmPassword = true
+        showPassword = false
+        showConfirmPassword = false
     }
 
     LaunchedEffect(profile.profileImageUri) {
@@ -295,7 +356,8 @@ fun MoreScreen(
                     try {
                         backupManager.exportBackup(
                             destination = uri,
-                            password = backupPassword
+                            password = backupPassword,
+                            selectedCategories = selectedBackupCategories
                         )
 
                         showMessage(
@@ -326,8 +388,33 @@ fun MoreScreen(
         ) { uri ->
 
             if (uri != null) {
-                selectedBackupUri = uri
-                dialogMode = BackupDialog.CONFIRM_RESTORE
+                try {
+                    // OpenDocument grants temporary access. Persist the read
+                    // permission so the selected backup remains readable while
+                    // the confirmation dialog and restore operation are active.
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+
+                    // Validate that Android actually lets this app read the
+                    // selected document before showing the restore confirmation.
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        if (input.read() < 0) {
+                            throw IllegalStateException("The selected backup file is empty.")
+                        }
+                    } ?: throw IllegalStateException("Unable to access the selected backup file.")
+
+                    selectedBackupUri = uri
+                    dialogMode = BackupDialog.CONFIRM_RESTORE
+                } catch (error: Exception) {
+                    selectedBackupUri = null
+                    resetBackupDialog()
+                    showMessage(
+                        error.localizedMessage
+                            ?: "Unable to access the selected backup file. Please select it again."
+                    )
+                }
             } else {
                 resetBackupDialog()
             }
@@ -335,7 +422,14 @@ fun MoreScreen(
 
     // MAIN SCREEN OR TIMETABLE EDITOR
 
-    if (showTimetableEditor) {
+    if (showSundayTimetableEditor) {
+
+        SundayTimetableEditorScreen(
+            repository = sundayTimetableRepository,
+            onBack = { showSundayTimetableEditor = false }
+        )
+
+    } else if (showTimetableEditor) {
 
         DailyTimetableEditorScreen(
             repository = timetableRepository,
@@ -468,11 +562,16 @@ fun MoreScreen(
 
                     MoreMenuItem(
                         title = "Daily Timetable",
-                        subtitle = "Manage your complete 24-hour routine",
+                        subtitle = "Manage your regular daily routine",
                         icon = Icons.Default.Schedule,
-                        onClick = {
-                            showTimetableEditor = true
-                        }
+                        onClick = { showTimetableEditor = true }
+                    )
+
+                    MoreMenuItem(
+                        title = "Sunday Timetable",
+                        subtitle = "Create a separate Sunday-only routine",
+                        icon = Icons.Default.CalendarMonth,
+                        onClick = { showSundayTimetableEditor = true }
                     )
                 }
 
@@ -494,8 +593,8 @@ fun MoreScreen(
                         onClick = {
                             password = ""
                             confirmPassword = ""
-                            showPassword = true
-                            showConfirmPassword = true
+                            showPassword = false
+                            showConfirmPassword = false
                             dialogMode = BackupDialog.CREATE
                         }
                     )
@@ -515,11 +614,11 @@ fun MoreScreen(
 
                     MoreMenuItem(
                         title = "Update App",
-                        subtitle = "Visit the website every Sunday to check updates. • First update: 22 November 2026",
+                        subtitle = "Version 1.1 • First update released 12 December 2026",
                         icon = Icons.Default.CalendarMonth,
                         onClick = {
                             context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(COSMONAVIGATOR_DOWNLOAD_URL))
+                                Intent(Intent.ACTION_VIEW, Uri.parse(COSMONAVIGATOR_UPDATE_URL))
                             )
                         }
                     )
@@ -532,8 +631,33 @@ fun MoreScreen(
                     )
 
                     MoreMenuItem(
+                        title = "Rate This App & Feedback",
+                        subtitle = "Give a 1–5 star rating and share your suggestions",
+                        icon = Icons.Default.Info,
+                        onClick = {
+                            feedbackRating = 0
+                            feedbackMessage = ""
+                            showFeedbackDialog = true
+                        }
+                    )
+
+                    MoreMenuItem(
+                        title = "How CosmoNavigator Works",
+                        subtitle = "Learn how to use the app and its features",
+                        icon = Icons.Default.Info,
+                        onClick = { showHowItWorksDialog = true }
+                    )
+
+                    MoreMenuItem(
+                        title = "Privacy Policy",
+                        subtitle = "Understand how your data is stored and protected",
+                        icon = Icons.Default.Visibility,
+                        onClick = { showPrivacyDialog = true }
+                    )
+
+                    MoreMenuItem(
                         title = "About CosmoNavigator",
-                        subtitle = "Version 1.0 • App information",
+                        subtitle = "Version 1.1 • First update: 12 December 2026",
                         icon = Icons.Default.Info,
                         onClick = { showAboutDialog = true }
                     )
@@ -582,12 +706,173 @@ fun MoreScreen(
         }
     }
 
+    if (showFeedbackDialog) {
+        AlertDialog(
+            onDismissRequest = { showFeedbackDialog = false },
+            containerColor = CosmicSurface,
+            title = {
+                Text("Rate CosmoNavigator", color = CosmicTextPrimary)
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(
+                        "How would you rate your experience?",
+                        color = CosmicTextSecondary,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        (1..5).forEach { star ->
+                            Text(
+                                text = if (star <= feedbackRating) "★" else "☆",
+                                color = if (star <= feedbackRating) Color(0xFFFFC247) else CosmicTextSecondary,
+                                style = MaterialTheme.typography.headlineLarge,
+                                modifier = Modifier
+                                    .clickable { feedbackRating = star }
+                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = when (feedbackRating) {
+                            1 -> "Poor"
+                            2 -> "Needs improvement"
+                            3 -> "Good"
+                            4 -> "Very good"
+                            5 -> "Excellent"
+                            else -> "Tap a star to rate"
+                        },
+                        color = CosmicPrimary,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+
+                    OutlinedTextField(
+                        value = feedbackMessage,
+                        onValueChange = { feedbackMessage = it.take(1500) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Your feedback (optional)") },
+                        placeholder = { Text("Tell us what you liked or what we can improve...") },
+                        minLines = 3,
+                        maxLines = 5
+                    )
+
+                    Text(
+                        "Your rating and feedback are filled in automatically in an email to $COSMONAVIGATOR_SUPPORT_EMAIL. You do not need to type a subject or message. Just review it and tap Send in your email app.",
+                        color = CosmicTextSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = feedbackRating in 1..5,
+                    onClick = { sendFeedbackEmail() }
+                ) {
+                    Text("Send Feedback")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFeedbackDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showHowItWorksDialog) {
+        AlertDialog(
+            onDismissRequest = { showHowItWorksDialog = false },
+            containerColor = CosmicSurface,
+            title = { Text("How CosmoNavigator Works", color = CosmicTextPrimary) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 460.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "CosmoNavigator is an offline-first study companion designed to help UPSC aspirants organise their preparation. Your entries are saved locally on your Android device and remain available without an internet connection.",
+                        color = CosmicTextSecondary,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    AboutFeatureRow(Icons.Default.Person, "1. Set up your profile", "Add your aspirant details and preparation goals.")
+                    AboutFeatureRow(Icons.Default.CalendarMonth, "2. Plan your preparation", "Organise subjects, targets, study tasks and exam timelines.")
+                    AboutFeatureRow(Icons.Default.Schedule, "3. Manage your routine", "Create daily and Sunday timetables to structure your study hours.")
+                    AboutFeatureRow(Icons.Default.FolderOpen, "4. Keep study resources", "Use CosmoVault to organise your notes and study documents on your device.")
+                    AboutFeatureRow(Icons.Default.Backup, "5. Back up your data", "Create a password-protected backup file and keep it in a location you control. Restore it when needed.")
+                    AboutFeatureRow(Icons.Default.CalendarMonth, "6. Update the app", "Use the official update page to check for newer releases. Internet is needed to open the website and download an update.")
+                    Text(
+                        "CosmoNavigator does not require an account or cloud sync for its core offline features.",
+                        color = CosmicTextPrimary,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHowItWorksDialog = false }) { Text("Close") }
+            }
+        )
+    }
+
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            containerColor = CosmicSurface,
+            title = { Text("Privacy Policy", color = CosmicTextPrimary) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 480.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("Effective date: 12 December 2026", color = CosmicPrimary, style = MaterialTheme.typography.labelMedium)
+                    Text("CosmoNavigator is designed with an offline-first approach. This policy explains how information is handled when you use the app.", color = CosmicTextSecondary, style = MaterialTheme.typography.bodyMedium)
+                    Text("1. Information stored", color = CosmicTextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Profile details, preparation goals, timetable entries, study progress, and information you add to supported app features are stored locally in the app's storage on your device.", color = CosmicTextSecondary, style = MaterialTheme.typography.bodySmall)
+                    Text("2. No routine server upload", color = CosmicTextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("The app is intended to work without an online account, cloud database, or automatic server synchronisation. Your study information is not intentionally transmitted to CosmoTrinity servers by the app. Internet access may be used when you choose to open the official website, contact support, share the app, or download an update.", color = CosmicTextSecondary, style = MaterialTheme.typography.bodySmall)
+                    Text("3. Backup and restore", color = CosmicTextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Backups are created on your device as password-protected files. You choose where to save, copy, or share a backup. The app does not automatically upload backup files to a server. Keep your password safe; losing it may prevent restoration. A backup file saved to a cloud-synchronised folder may be handled by that storage provider under its own policy.", color = CosmicTextSecondary, style = MaterialTheme.typography.bodySmall)
+                    Text("4. Permissions and sharing", color = CosmicTextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Android may ask for access when you select a profile photo, choose a backup file, or save an exported file. These actions are initiated by you. If you use Android's share feature or contact support, information you choose to share is handled by the selected app or service.", color = CosmicTextSecondary, style = MaterialTheme.typography.bodySmall)
+                    Text("5. Data control and security", color = CosmicTextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("You control the information you enter and the backup files you create. Uninstalling the app or clearing its app data may permanently delete locally stored information unless you have a separate backup. No digital storage method can be guaranteed to be completely secure; protect your device and backup password.", color = CosmicTextSecondary, style = MaterialTheme.typography.bodySmall)
+                    Text("6. Children's privacy and policy changes", color = CosmicTextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("CosmoNavigator is a general study and productivity app and is not designed to collect personal information from children. This policy may be updated when app features or legal requirements change. The latest policy will be provided with the app or on the official website.", color = CosmicTextSecondary, style = MaterialTheme.typography.bodySmall)
+                    Text("Contact: $COSMONAVIGATOR_SUPPORT_EMAIL", color = CosmicPrimary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.clickable { openSupportEmail() })
+                    Text("Developer: CosmoTrinity • Er. Abhayraj Patel", color = CosmicTextPrimary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPrivacyDialog = false }) { Text("Close") }
+            }
+        )
+    }
+
     if (showAboutDialog) {
         AlertDialog(
             onDismissRequest = { showAboutDialog = false },
             containerColor = CosmicSurface,
             title = {
-                Text("About CosmoNavigator 1.0", color = CosmicTextPrimary)
+                Text("About CosmoNavigator 1.1", color = CosmicTextPrimary)
             },
             text = {
                 Column(
@@ -606,12 +891,22 @@ fun MoreScreen(
                     AboutFeatureRow(
                         Icons.Default.Info,
                         "Current Version",
-                        "CosmoNavigator 1.0"
+                        "CosmoNavigator 1.1"
                     )
                     AboutFeatureRow(
                         Icons.Default.CalendarMonth,
-                        "Upcoming Versions",
-                        "Future updates will be numbered 1.1, 1.2, 1.3, and so on."
+                        "First Update Release",
+                        "Version 1.1 • 12 December 2026"
+                    )
+                    AboutFeatureRow(
+                        Icons.Default.Backup,
+                        "Version 1.1 Highlights",
+                        "Improved encrypted backup and restore, including profile-photo backup. CosmoVault backup keeps supported folder details and metadata rather than copying stored documents and media files."
+                    )
+                    AboutFeatureRow(
+                        Icons.Default.Visibility,
+                        "Privacy-first storage",
+                        "Core study data is designed to stay in local device storage, with no automatic cloud synchronisation."
                     )
                     AboutFeatureRow(Icons.Default.Person, "Aspirant Profile", "Keep your profile and preparation details.")
                     AboutFeatureRow(Icons.Default.CalendarMonth, "Study Planner", "Organize UPSC subjects, targets, and preparation tasks.")
@@ -619,7 +914,7 @@ fun MoreScreen(
                     AboutFeatureRow(Icons.Default.Backup, "Encrypted Backup & Restore", "Create password-protected backups and restore your data.")
                     AboutFeatureRow(Icons.Default.FolderOpen, "CosmoVault", "Store and organize notes, PDFs, images, and study documents.")
                     AboutFeatureRow(Icons.Default.Share, "Share & Download", "Share the official app link or scan its download QR code.")
-                    AboutFeatureRow(Icons.Default.CalendarMonth, "App Updates", "First update on 22 November 2026. New updates are released every Sunday.")
+                    AboutFeatureRow(Icons.Default.CalendarMonth, "App Updates", "Always visit the official download page to check and download the latest version.")
                     Text(
                         "Support: $COSMONAVIGATOR_SUPPORT_EMAIL",
                         color = CosmicPrimary,
@@ -634,11 +929,11 @@ fun MoreScreen(
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
-                        COSMONAVIGATOR_DOWNLOAD_URL,
+                        COSMONAVIGATOR_WEBSITE_URL,
                         color = CosmicPrimary,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.clickable {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(COSMONAVIGATOR_DOWNLOAD_URL)))
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(COSMONAVIGATOR_WEBSITE_URL)))
                         }
                     )
                 }
@@ -686,7 +981,7 @@ fun MoreScreen(
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        text = COSMONAVIGATOR_DOWNLOAD_URL,
+                        text = COSMONAVIGATOR_WEBSITE_URL,
                         color = CosmicPrimary,
                         style = MaterialTheme.typography.labelSmall,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -760,13 +1055,6 @@ fun MoreScreen(
                             text = "Create an 8-character alphanumeric password. " +
                                     "You will need this password to restore your backup.",
                             style = MaterialTheme.typography.bodyMedium
-                        )
-
-                        Text(
-                            text = "PASSWORD",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = CosmicTextSecondary,
-                            fontWeight = FontWeight.SemiBold
                         )
 
                         Text(
@@ -867,9 +1155,8 @@ fun MoreScreen(
                         )
 
                         Text(
-                            text = "Use letters and numbers only. " +
-                                    "Your profile, photo, UPSC subjects, lectures, " +
-                                    "Calendar and supported timetable data will be included.",
+                            text = "All supported app data is included automatically. " +
+                                    "Backups include your profile photo, text and metadata. CosmoVault documents, PDFs and other files are not included.",
                             style = MaterialTheme.typography.bodySmall,
                             color = CosmicTextSecondary
                         )
@@ -877,7 +1164,7 @@ fun MoreScreen(
                 },
                 confirmButton = {
                     Button(
-                        enabled = !isProcessing &&
+                        enabled = !isProcessing && selectedBackupCategories.isNotEmpty() &&
                                 isValidBackupPassword(password) &&
                                 isValidBackupPassword(confirmPassword) &&
                                 password == confirmPassword,
@@ -914,8 +1201,8 @@ fun MoreScreen(
                             onClick = {
                                 password = ""
                                 confirmPassword = ""
-                                showPassword = true
-                                showConfirmPassword = true
+                                showPassword = false
+                                showConfirmPassword = false
                                 dialogMode = BackupDialog.RESTORE_PASSWORD
                             }
                         ) {
@@ -1085,15 +1372,16 @@ fun MoreScreen(
                     }
                 },
                 text = {
-                    Text(
-                        text = "Restoring this backup will replace your current " +
-                                "UPSC subjects, lectures, profile and goals. " +
-                                "Make sure you have a backup of your current data."
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Restore the supported text and metadata from this backup?", color = CosmicTextSecondary)
+                        Text(
+                            text = "Matching app data on this device will be replaced. Your profile photo is included; CosmoVault documents, PDFs and Test Performance attachments are not included."
+                        )
+                    }
                 },
                 confirmButton = {
                     Button(
-                        enabled = !isProcessing,
+                        enabled = !isProcessing && selectedBackupCategories.isNotEmpty(),
                         onClick = {
                             val uri = selectedBackupUri
 
@@ -1107,7 +1395,8 @@ fun MoreScreen(
                                     try {
                                         backupManager.restoreBackup(
                                             source = uri,
-                                            password = restorePassword
+                                            password = restorePassword,
+                                            selectedCategories = selectedBackupCategories
                                         )
 
                                         showMessage(
@@ -1176,6 +1465,8 @@ fun MoreScreen(
         )
     }
 }
+
+
 
 private fun createDownloadQrBitmap(content: String): Bitmap? {
     return try {

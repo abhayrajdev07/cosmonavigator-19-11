@@ -1,3 +1,5 @@
+
+
 package com.cosmotrinity.cosmonavigator.ui.vault
 
 import android.content.ActivityNotFoundException
@@ -12,6 +14,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,6 +41,9 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Palette
 
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -43,6 +51,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -57,6 +69,7 @@ import com.cosmotrinity.cosmonavigator.data.upsc.subject.UpscSubjectRepository
 import com.cosmotrinity.cosmonavigator.data.vault.VaultResourceEntity
 import com.cosmotrinity.cosmonavigator.data.vault.VaultResourceRepository
 import com.cosmotrinity.cosmonavigator.data.vault.VaultFileManager
+import com.cosmotrinity.cosmonavigator.data.testperformance.TestPerformanceRepository
 
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -92,7 +105,10 @@ fun VaultScreen(
     dataStore: DataStoreManager,
     subjectRepository: UpscSubjectRepository,
     resourceRepository: VaultResourceRepository,
-    fileManager: VaultFileManager
+    fileManager: VaultFileManager,
+    testPerformanceRepository: TestPerformanceRepository,
+    sharedTestMessage: String = "",
+    onSharedTestMessageConsumed: () -> Unit = {}
 ) {
     val goals by dataStore.goalsFlow.collectAsState(initial = null)
     val targetExamYear = goals?.targetExamYear
@@ -108,6 +124,7 @@ fun VaultScreen(
     }
 
     val context = LocalContext.current
+    val testPerformanceRecords by testPerformanceRepository.observeAll(targetExamYear).collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -118,11 +135,47 @@ fun VaultScreen(
     var selectedCategory by remember { mutableStateOf<String?>(null) }
     var selectedSubject by remember { mutableStateOf<UpscSubjectEntity?>(null) }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
+    var selectedCustomFolder by remember { mutableStateOf<String?>(null) }
+    var showCreateCustomFolder by remember { mutableStateOf(false) }
+    var customFolderDraft by remember { mutableStateOf("") }
+    var showCustomFolderActions by remember { mutableStateOf(false) }
+    var customFolderActionTarget by remember { mutableStateOf<String?>(null) }
+    var showFolderColorPicker by remember { mutableStateOf(false) }
+    var showRenameCustomFolder by remember { mutableStateOf(false) }
+    var showDeleteCustomFolder by remember { mutableStateOf(false) }
+    var customFolderRenameDraft by remember { mutableStateOf("") }
+    var showTestPerformance by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var importing by remember { mutableStateOf(false) }
     var resourcePendingDelete by remember { mutableStateOf<VaultResourceEntity?>(null) }
     var resourcePendingRename by remember { mutableStateOf<VaultResourceEntity?>(null) }
     var renameDraft by remember { mutableStateOf("") }
+    val customFolderPreferences = remember(context) {
+        context.getSharedPreferences("cosmovault_user_folders", android.content.Context.MODE_PRIVATE)
+    }
+    val customFolders = remember {
+        androidx.compose.runtime.mutableStateListOf<String>().apply {
+            addAll(customFolderPreferences.getStringSet("folders", emptySet()).orEmpty().toList())
+        }
+    }
+    val customFolderColorPreferences = remember(context) {
+        context.getSharedPreferences("cosmovault_folder_colors", android.content.Context.MODE_PRIVATE)
+    }
+    val folderColorPalette = listOf(
+        0xFF9A68D8.toInt(), 0xFF45A9E8.toInt(), 0xFF22A06B.toInt(), 0xFFE09A35.toInt(),
+        0xFFE05A75.toInt(), 0xFF18A6A6.toInt(), 0xFF64748B.toInt(), 0xFFB65FCF.toInt(),
+        0xFF3D7BE0.toInt(), 0xFFB7791F.toInt(), 0xFF16A34A.toInt(), 0xFFDC5B45.toInt()
+    )
+    val folderColors = remember {
+        androidx.compose.runtime.mutableStateMapOf<String, Int>().apply {
+            customFolders.forEach { name ->
+                val saved = customFolderColorPreferences.getInt(name, 0)
+                if (saved != 0) put(name, saved)
+            }
+        }
+    }
+    fun customFolderColor(folderName: String): Color =
+        Color(folderColors[folderName] ?: 0xFF9A68D8.toInt())
     val vaultNamePreferences = remember(context) {
         context.getSharedPreferences("cosmovault_custom_names", android.content.Context.MODE_PRIVATE)
     }
@@ -151,16 +204,21 @@ fun VaultScreen(
     val resourcesFlow = remember(
         targetExamYear,
         selectedSubject?.id,
+        selectedCustomFolder,
         selectedFolder
     ) {
-        if (selectedSubject != null && selectedFolder != null) {
-            resourceRepository.getResources(
+        when {
+            selectedSubject != null && selectedFolder != null -> resourceRepository.getResources(
                 year = targetExamYear,
                 subjectId = selectedSubject!!.id,
                 folderName = selectedFolder!!
             )
-        } else {
-            flowOf(emptyList())
+            selectedCustomFolder != null -> resourceRepository.getResources(
+                year = targetExamYear,
+                subjectId = 0,
+                folderName = selectedCustomFolder!!
+            )
+            else -> flowOf(emptyList())
         }
     }
 
@@ -273,9 +331,13 @@ fun VaultScreen(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris: List<Uri> ->
         val subject = selectedSubject
-        val folder = selectedFolder
+        val userFolder = selectedCustomFolder
+        val folder = selectedFolder ?: userFolder
+        val resourceCategory = subject?.category ?: "My Folders"
+        val resourceSubjectId = subject?.id ?: 0
+        val resourceSubjectName = subject?.subjectName ?: userFolder.orEmpty()
 
-        if (uris.isNotEmpty() && subject != null && folder != null) {
+        if (uris.isNotEmpty() && folder != null && (subject != null || userFolder != null)) {
             scope.launch {
                 importing = true
 
@@ -297,16 +359,16 @@ fun VaultScreen(
                             val imported = fileManager.importFile(
                                 uri = uri,
                                 targetExamYear = targetExamYear,
-                                category = subject.category,
-                                subjectId = subject.id,
+                                category = resourceCategory,
+                                subjectId = resourceSubjectId,
                                 folderName = folder
                             )
 
                             val resource = VaultResourceEntity(
                                 targetExamYear = targetExamYear,
-                                subjectId = subject.id,
-                                category = subject.category,
-                                subjectName = subject.subjectName,
+                                subjectId = resourceSubjectId,
+                                category = resourceCategory,
+                                subjectName = resourceSubjectName,
                                 folderName = folder,
                                 title = imported.title,
                                 originalFileName = imported.originalFileName,
@@ -419,12 +481,18 @@ fun VaultScreen(
 
     val isInsideVault = selectedCategory != null ||
             selectedSubject != null ||
+            selectedCustomFolder != null ||
             selectedFolder != null
 
-    BackHandler(enabled = isInsideVault) {
+    BackHandler(enabled = isInsideVault || showTestPerformance) {
         when {
-            selectedFolder != null -> selectedFolder = null
+            showTestPerformance -> showTestPerformance = false
+            selectedFolder != null -> {
+                selectedFolder = null
+                if (selectedCustomFolder != null) selectedCustomFolder = null
+            }
             selectedSubject != null -> selectedSubject = null
+            selectedCustomFolder != null -> selectedCustomFolder = null
             selectedCategory != null -> selectedCategory = null
         }
         searchQuery = ""
@@ -433,8 +501,20 @@ fun VaultScreen(
     val pageTitle = when {
         selectedFolder != null -> selectedFolder!!
         selectedSubject != null -> selectedSubject!!.subjectName
+        selectedCustomFolder != null -> selectedCustomFolder!!
         selectedCategory != null -> selectedCategory!!
         else -> "CosmoVault"
+    }
+
+    if (showTestPerformance) {
+        TestPerformanceScreen(
+            year = targetExamYear,
+            subjects = subjects,
+            optionalSubjectName = goals?.optionalSubject.orEmpty(),
+            repository = testPerformanceRepository,
+            onBack = { showTestPerformance = false }
+        )
+        return
     }
 
     resourcePendingDelete?.let { resource ->
@@ -493,10 +573,180 @@ fun VaultScreen(
         )
     }
 
+    if (showCustomFolderActions) {
+        val actionFolder = customFolderActionTarget
+        AlertDialog(
+            onDismissRequest = { showCustomFolderActions = false },
+            title = { Text(actionFolder ?: "My Folder") },
+            text = { Text("Choose an action for this folder.") },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = { showCustomFolderActions = false; showFolderColorPicker = true }) {
+                        Icon(Icons.Filled.Palette, contentDescription = null)
+                        Spacer(Modifier.width(5.dp)); Text("Color")
+                    }
+                    TextButton(onClick = {
+                        customFolderRenameDraft = actionFolder.orEmpty()
+                        showCustomFolderActions = false
+                        showRenameCustomFolder = true
+                    }) {
+                        Icon(Icons.Filled.Edit, contentDescription = null)
+                        Spacer(Modifier.width(5.dp)); Text("Rename")
+                    }
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { showCustomFolderActions = false; showDeleteCustomFolder = true }) {
+                        Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.width(5.dp)); Text("Delete", color = MaterialTheme.colorScheme.error)
+                    }
+                    TextButton(onClick = { showCustomFolderActions = false }) { Text("Cancel") }
+                }
+            }
+        )
+    }
+
+    if (showFolderColorPicker) {
+        AlertDialog(
+            onDismissRequest = { showFolderColorPicker = false },
+            title = { Text("Choose folder colour") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(customFolderActionTarget.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+                    folderColorPalette.chunked(4).forEach { rowColors ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            rowColors.forEach { colorValue ->
+                                val color = Color(colorValue)
+                                val isSelected = customFolderActionTarget?.let { customFolderColor(it) == color } == true
+                                Box(
+                                    modifier = Modifier.size(42.dp).clip(RoundedCornerShape(50))
+                                        .background(color)
+                                        .border(if (isSelected) 3.dp else 1.dp,
+                                            if (isSelected) MaterialTheme.colorScheme.onSurface else Color.White.copy(alpha = 0.65f),
+                                            RoundedCornerShape(50))
+                                        .clickable {
+                                            customFolderActionTarget?.let { name ->
+                                                customFolderColorPreferences.edit().putInt(name, colorValue).apply()
+                                                folderColors[name] = colorValue
+                                            }
+                                            showFolderColorPicker = false
+                                            scope.launch { snackbarHostState.showSnackbar("Folder colour updated") }
+                                        }
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showFolderColorPicker = false }) { Text("Done") } }
+        )
+    }
+
+    if (showRenameCustomFolder) {
+        AlertDialog(
+            onDismissRequest = { showRenameCustomFolder = false },
+            title = { Text("Rename folder") },
+            text = {
+                OutlinedTextField(
+                    value = customFolderRenameDraft,
+                    onValueChange = { customFolderRenameDraft = it.take(24) },
+                    singleLine = true,
+                    label = { Text("New folder name") }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = customFolderRenameDraft.trim().isNotEmpty(),
+                    onClick = {
+                        val oldName = customFolderActionTarget
+                        val newName = customFolderRenameDraft.trim()
+                        if (oldName != null && newName.isNotBlank() && (newName == oldName || customFolders.none { it.equals(newName, true) })) {
+                            val oldColor = customFolderColorPreferences.getInt(oldName, 0)
+                            val index = customFolders.indexOf(oldName)
+                            if (index >= 0) customFolders[index] = newName
+                            customFolderPreferences.edit().putStringSet("folders", customFolders.toSet()).apply()
+                            if (oldColor != 0) {
+                                customFolderColorPreferences.edit().remove(oldName).putInt(newName, oldColor).apply()
+                                folderColors.remove(oldName)
+                                folderColors[newName] = oldColor
+                            }
+                            if (selectedCustomFolder == oldName) selectedCustomFolder = newName
+                            if (selectedFolder == oldName) selectedFolder = newName
+                            showRenameCustomFolder = false
+                            scope.launch { snackbarHostState.showSnackbar("Folder renamed to $newName") }
+                        }
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showRenameCustomFolder = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showDeleteCustomFolder) {
+        AlertDialog(
+            onDismissRequest = { showDeleteCustomFolder = false },
+            title = { Text("Delete custom folder?") },
+            text = { Text("The folder will be removed. Files already saved inside it will remain in Vault storage and will not be deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val oldName = customFolderActionTarget
+                    if (oldName != null) {
+                        customFolders.remove(oldName)
+                        customFolderPreferences.edit().putStringSet("folders", customFolders.toSet()).apply()
+                        customFolderColorPreferences.edit().remove(oldName).apply()
+                        folderColors.remove(oldName)
+                        if (selectedCustomFolder == oldName) selectedCustomFolder = null
+                        if (selectedFolder == oldName) selectedFolder = null
+                        showDeleteCustomFolder = false
+                        scope.launch { snackbarHostState.showSnackbar("Folder deleted") }
+                    }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteCustomFolder = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showCreateCustomFolder) {
+        AlertDialog(
+            onDismissRequest = { showCreateCustomFolder = false },
+            title = { Text("Create your folder") },
+            text = {
+                OutlinedTextField(
+                    value = customFolderDraft,
+                    onValueChange = { customFolderDraft = it.take(24) },
+                    singleLine = true,
+                    label = { Text("Folder name") },
+                    placeholder = { Text("e.g. MyNotes") }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = customFolderDraft.trim().isNotEmpty() && customFolders.none { it.equals(customFolderDraft.trim(), ignoreCase = true) },
+                    onClick = {
+                        val name = customFolderDraft.trim()
+                        if (name.isNotEmpty() && customFolders.none { it.equals(name, ignoreCase = true) }) {
+                            customFolders.add(name)
+                            customFolders.sort()
+                            customFolderPreferences.edit().putStringSet("folders", customFolders.toSet()).apply()
+                            showCreateCustomFolder = false
+                            scope.launch { snackbarHostState.showSnackbar("Folder created: $name") }
+                        }
+                    }
+                ) { Text("Create") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateCustomFolder = false }) { Text("Cancel") }
+            }
+        )
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            if (selectedFolder != null) {
+            // Show the import button inside both standard subject folders
+            // and user-created folders.
+            if (selectedFolder != null || selectedCustomFolder != null) {
                 FloatingActionButton(
                     onClick = { if (!importing) documentPicker.launch(arrayOf("*/*")) },
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -527,8 +777,12 @@ fun VaultScreen(
                     IconButton(
                         onClick = {
                             when {
-                                selectedFolder != null -> selectedFolder = null
+                                selectedFolder != null -> {
+                                    selectedFolder = null
+                                    if (selectedCustomFolder != null) selectedCustomFolder = null
+                                }
                                 selectedSubject != null -> selectedSubject = null
+                                selectedCustomFolder != null -> selectedCustomFolder = null
                                 selectedCategory != null -> selectedCategory = null
                             }
                             searchQuery = ""
@@ -570,6 +824,7 @@ fun VaultScreen(
                         modifier = Modifier.clickable {
                             selectedCategory = null
                             selectedSubject = null
+                            selectedCustomFolder = null
                             selectedFolder = null
                             searchQuery = ""
                         }
@@ -651,8 +906,9 @@ fun VaultScreen(
                                 }
                             ) { result ->
                                 SearchResultTile(result) {
-                                    selectedCategory = result.category
+                                    selectedCategory = if (result.category == "My Folders") null else result.category
                                     selectedSubject = result.subject
+                                    selectedCustomFolder = if (result.category == "My Folders") result.resource?.subjectName else null
                                     selectedFolder = result.folder
                                     searchQuery = ""
                                 }
@@ -723,6 +979,42 @@ fun VaultScreen(
                     }
                 }
 
+                // USER-CREATED FOLDER CONTENT
+                selectedCustomFolder != null && selectedFolder == null -> {
+                    Text(
+                        text = "${allVaultResources.count { it.subjectId == 0 && it.folderName == selectedCustomFolder }} files",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                    if (folderResources.isEmpty()) {
+                        EmptyVaultMessage("This folder is empty. Tap the + button to add your files.")
+                    } else {
+                        LazyColumn(
+                            state = vaultListState,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(bottom = 24.dp)
+                        ) {
+                            items(items = orderedFolderResources, key = { it.id }) { resource ->
+                                val nameKey = "${targetExamYear}_${resource.subjectId}_${resource.folderName}_${resource.id}"
+                                val customName = customFileNames[nameKey] ?: vaultNamePreferences.getString(nameKey, null)
+                                ResourceFileTile(
+                                    resource = resource,
+                                    displayName = customName ?: resource.title.ifBlank { resource.originalFileName },
+                                    previewFile = fileManager.getFile(resource.relativePath),
+                                    onOpen = { openVaultResource(resource) },
+                                    onRename = {
+                                        renameDraft = customName ?: resource.title.ifBlank { resource.originalFileName }
+                                        resourcePendingRename = resource
+                                    },
+                                    onShare = { shareVaultResource(resource) },
+                                    onDelete = { resourcePendingDelete = resource }
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // SUBJECT RESOURCE FOLDERS
                 selectedSubject != null -> {
                     Row(
@@ -747,6 +1039,7 @@ fun VaultScreen(
                     } else {
                         ResourceFolderList(visibleResourceFolderInfos) { selectedFolder = it }
                     }
+
                 }
 
                 // SUBJECTS INSIDE CATEGORY
@@ -770,11 +1063,108 @@ fun VaultScreen(
                             "No subjects found for UPSC $targetExamYear. Add subjects in Planner first."
                         )
                     } else {
+                        // Test Performance card: light gradient, animated icon and live record count.
+                        val cardPulse = rememberInfiniteTransition(label = "testCardPulse")
+                        val iconScale by cardPulse.animateFloat(
+                            initialValue = 0.97f, targetValue = 1.04f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(1300, easing = FastOutSlowInEasing),
+                                repeatMode = RepeatMode.Reverse
+                            ), label = "testCardIconScale"
+                        )
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .height(114.dp)
+                                .border(
+                                    width = 1.4.dp,
+                                    brush = Brush.linearGradient(
+                                        listOf(Color(0xFF9B8AFB), Color(0xFF65BCEB), Color(0xFF83D9C2))
+                                    ),
+                                    shape = RoundedCornerShape(20.dp)
+                                )
+                                .clickable { showTestPerformance = true },
+                            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                            shape = RoundedCornerShape(20.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(Color(0xFFF1EEFF), Color(0xFFEAF6FF), Color(0xFFEAFBF5))
+                                        )
+                                    )
+                                    .padding(horizontal = 19.dp, vertical = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Default.Assessment,
+                                    contentDescription = null,
+                                    tint = Color(0xFF6554C0),
+                                    modifier = Modifier.size(32.dp).graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    }
+                                )
+                                Spacer(Modifier.width(13.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "Test Records & Scoreboard",
+                                        color = Color(0xFF252044),
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    Text(
+                                        "${testPerformanceRecords.size} ${if (testPerformanceRecords.size == 1) "test" else "tests"} added",
+                                        color = Color(0xFF59647A),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                Icon(
+                                    Icons.Default.ChevronRight,
+                                    contentDescription = "Open Test Performance",
+                                    tint = Color(0xFF6554C0)
+                                )
+                            }
+                        }
                         FolderViewControls(folderViewMode) { folderViewMode = it }
                         if (folderViewMode == "GRID") {
-                            FolderGrid(categories) { selectedCategory = it }
+                            RootVaultFolderGrid(
+                                categories = categories,
+                                customFolders = customFolders.toList(),
+                                folderColor = { name -> customFolderColor(name) },
+                                onCategoryClick = { selectedCategory = it },
+                                onCustomFolderClick = {
+                                    selectedCategory = null
+                                    selectedSubject = null
+                                    selectedFolder = null
+                                    selectedCustomFolder = it
+                                },
+                                onCreateFolderClick = { customFolderDraft = ""; showCreateCustomFolder = true },
+                                onCustomFolderLongPress = { name ->
+                                    customFolderActionTarget = name
+                                    showCustomFolderActions = true
+                                }
+                            )
                         } else {
                             FolderList(categories) { selectedCategory = it }
+                            customFolders.forEach { folderName ->
+                                TextButton(onClick = {
+                                    selectedCategory = null
+                                    selectedSubject = null
+                                    selectedFolder = null
+                                    selectedCustomFolder = folderName
+                                }) {
+                                    Icon(Icons.Filled.Folder, contentDescription = null, tint = customFolderColor(folderName))
+                                    Spacer(Modifier.width(6.dp)); Text(folderName)
+                                }
+                            }
+                            TextButton(onClick = { customFolderDraft = ""; showCreateCustomFolder = true }) {
+                                Icon(Icons.Filled.Add, contentDescription = null)
+                                Spacer(Modifier.width(6.dp)); Text("Create your folder")
+                            }
                         }
                     }
                 }
@@ -1006,6 +1396,77 @@ private fun FolderViewControls(
 }
 
 @Composable
+private fun RootVaultFolderGrid(
+    categories: List<String>,
+    customFolders: List<String>,
+    folderColor: (String) -> Color,
+    onCategoryClick: (String) -> Unit,
+    onCustomFolderClick: (String) -> Unit,
+    onCreateFolderClick: () -> Unit,
+    onCustomFolderLongPress: (String) -> Unit
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(5),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        gridItems(categories) { category -> FolderTile(category) { onCategoryClick(category) } }
+        gridItems(items = customFolders, key = { "custom_$it" }) { folderName ->
+            // Use one combinedClickable surface for both tap and long-press.
+            // Do not nest a second clickable inside it: nested click handlers
+            // were consuming the gesture and preventing folder navigation.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(folderName) {
+                        detectTapGestures(
+                            onTap = { onCustomFolderClick(folderName) },
+                            onLongPress = { onCustomFolderLongPress(folderName) }
+                        )
+                    }
+                    .heightIn(min = 116.dp)
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    Icons.Filled.Folder,
+                    contentDescription = "Open $folderName",
+                    tint = folderColor(folderName),
+                    modifier = Modifier.size(54.dp)
+                )
+                Spacer(Modifier.height(7.dp))
+                Text(
+                    text = folderName,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    lineHeight = 15.sp
+                )
+            }
+        }
+        item(key = "cosmovault_create_folder") {
+            Column(
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onCreateFolderClick)
+                    .heightIn(min = 116.dp).padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = "Create folder", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
+                Spacer(Modifier.height(6.dp))
+                Text("Create Folder", style = MaterialTheme.typography.labelMedium, fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2)
+            }
+        }
+    }
+}
+
+@Composable
 private fun FolderGrid(folders: List<String>, onFolderClick: (String) -> Unit) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(4),
@@ -1129,13 +1590,13 @@ private fun FolderListTile(name: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FolderTile(name: String, onClick: () -> Unit) {
+private fun FolderTile(name: String, tint: Color = VaultBlue, onClick: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 104.dp).padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(Icons.Filled.Folder, contentDescription = "Folder", tint = VaultBlue, modifier = Modifier.size(54.dp))
+        Icon(Icons.Filled.Folder, contentDescription = "Folder", tint = tint, modifier = Modifier.size(54.dp))
         Spacer(Modifier.height(7.dp))
         Text(name, style = MaterialTheme.typography.labelMedium, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp)
     }
@@ -1157,3 +1618,4 @@ private fun EmptyVaultMessage(message: String) {
         )
     }
 }
+
