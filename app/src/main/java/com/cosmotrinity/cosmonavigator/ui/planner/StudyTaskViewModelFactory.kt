@@ -3,7 +3,7 @@ package com.cosmotrinity.cosmonavigator.ui.planner
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import com.cosmotrinity.cosmonavigator.data.StudyTaskRepository
+import com.cosmotrinity.cosmonavigator.data.studytask.StudyTaskRepository
 
 class StudyTaskViewModelFactory(
     private val repository: StudyTaskRepository

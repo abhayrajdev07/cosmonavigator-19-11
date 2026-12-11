@@ -1,6 +1,6 @@
+package com.cosmotrinity.cosmonavigator.data.timetable
 
-package com.cosmotrinity.cosmonavigator.data
-
+import com.cosmotrinity.cosmonavigator.data.dailyhistory.DailyHistoryRepository
 import kotlinx.coroutines.flow.Flow
 import java.text.SimpleDateFormat
 import java.util.Date

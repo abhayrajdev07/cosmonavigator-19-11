@@ -23,11 +23,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.cosmotrinity.cosmonavigator.data.DailyHistoryActivityEntity
-import com.cosmotrinity.cosmonavigator.data.DailyHistoryRepository
-import com.cosmotrinity.cosmonavigator.data.DailyTimetableRepository
-import com.cosmotrinity.cosmonavigator.data.DailySleepRecordRepository
-import com.cosmotrinity.cosmonavigator.data.DailySleepRecordEntity
+import com.cosmotrinity.cosmonavigator.data.dailyhistory.DailyHistoryActivityEntity
+import com.cosmotrinity.cosmonavigator.data.dailyhistory.DailyHistoryRepository
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableRepository
+import com.cosmotrinity.cosmonavigator.data.sleep.DailySleepRecordRepository
+import com.cosmotrinity.cosmonavigator.data.sleep.DailySleepRecordEntity
+import com.cosmotrinity.cosmonavigator.data.dailyhistory.DailyHistoryEntity
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -67,7 +68,7 @@ private fun formatSeconds(seconds: Long): String {
 private fun getDayStatus(
     date: LocalDate,
     today: LocalDate,
-    historyByDate: Map<LocalDate, com.cosmotrinity.cosmonavigator.data.DailyHistoryEntity>
+    historyByDate: Map<LocalDate, DailyHistoryEntity>
 ): DayStatus {
 
     if (date.isAfter(today)) return DayStatus.NONE
@@ -424,7 +425,7 @@ private fun CalendarMonthCard(
     month: YearMonth,
     selectedDate: LocalDate,
     today: LocalDate,
-    historyByDate: Map<LocalDate, com.cosmotrinity.cosmonavigator.data.DailyHistoryEntity>,
+    historyByDate: Map<LocalDate, DailyHistoryEntity>,
     sleepDates: Set<LocalDate>,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,

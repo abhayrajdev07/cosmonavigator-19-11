@@ -3,7 +3,9 @@ package com.cosmotrinity.cosmonavigator.ui.more
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,9 +22,11 @@ import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
@@ -37,9 +41,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import com.cosmotrinity.cosmonavigator.data.CosmoDatabase
 import com.cosmotrinity.cosmonavigator.data.DataStoreManager
-import com.cosmotrinity.cosmonavigator.data.DailyTimetableRepository
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableRepository
 import com.cosmotrinity.cosmonavigator.data.StoredAspirantGoals
 import com.cosmotrinity.cosmonavigator.data.StoredAspirantProfile
 import com.cosmotrinity.cosmonavigator.data.backup.CosmoBackupManager
@@ -57,6 +64,8 @@ private enum class BackupDialog {
 }
 
 private const val BACKUP_PASSWORD_LENGTH = 8
+private const val COSMONAVIGATOR_DOWNLOAD_URL = "https://cosmotrinity.com/cosmonavigator/"
+private const val COSMONAVIGATOR_SUPPORT_EMAIL = "cosmonavigatorupsc@gmail.com"
 
 private fun isValidBackupPassword(password: String): Boolean {
     return password.length == BACKUP_PASSWORD_LENGTH &&
@@ -73,6 +82,27 @@ fun MoreScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    // Explicit theme-aware colors prevent password text from becoming low-contrast
+    // when the app switches between light and dark mode.
+    val backupTextFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = CosmicTextPrimary,
+        unfocusedTextColor = CosmicTextPrimary,
+        disabledTextColor = CosmicTextSecondary.copy(alpha = 0.6f),
+        cursorColor = CosmicPrimary,
+        focusedBorderColor = CosmicPrimary,
+        unfocusedBorderColor = CosmicTextSecondary.copy(alpha = 0.55f),
+        disabledBorderColor = CosmicTextSecondary.copy(alpha = 0.3f),
+        focusedLabelColor = CosmicPrimary,
+        unfocusedLabelColor = CosmicTextSecondary,
+        focusedPlaceholderColor = CosmicTextSecondary.copy(alpha = 0.85f),
+        unfocusedPlaceholderColor = CosmicTextSecondary.copy(alpha = 0.85f),
+        focusedTrailingIconColor = CosmicTextSecondary,
+        unfocusedTrailingIconColor = CosmicTextSecondary,
+        focusedContainerColor = CosmicSurface,
+        unfocusedContainerColor = CosmicSurface,
+        disabledContainerColor = CosmicSurface
+    )
+
     var showPassword by remember {
         mutableStateOf(true)
     }
@@ -84,6 +114,10 @@ fun MoreScreen(
     var showTimetableEditor by remember {
         mutableStateOf(false)
     }
+
+    var showDownloadQr by remember { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
+    val downloadQrBitmap = remember { createDownloadQrBitmap(COSMONAVIGATOR_DOWNLOAD_URL) }
 
     val profile by dataStore.profileFlow.collectAsState(
         initial = StoredAspirantProfile()
@@ -141,6 +175,77 @@ fun MoreScreen(
             message,
             Toast.LENGTH_LONG
         ).show()
+    }
+
+    fun shareApp() {
+        val shareText = "CosmoNavigator 1.0\nOfficial download: $COSMONAVIGATOR_DOWNLOAD_URL"
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "CosmoNavigator 1.0")
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }
+        context.startActivity(Intent.createChooser(shareIntent, "Share CosmoNavigator"))
+    }
+
+    val saveQrLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("image/png")
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val bitmap = downloadQrBitmap
+                if (bitmap == null) {
+                    showMessage("Unable to generate QR code.")
+                } else {
+                    context.contentResolver.openOutputStream(uri)?.use { output ->
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+                    }
+                    showMessage("QR code saved successfully.")
+                }
+            } catch (error: Exception) {
+                showMessage(error.message ?: "Unable to save QR code.")
+            }
+        }
+    }
+
+    fun shareQrCode() {
+        val bitmap = downloadQrBitmap
+        if (bitmap == null) {
+            showMessage("Unable to generate QR code.")
+            return
+        }
+        try {
+            @Suppress("DEPRECATION")
+            val imageUri = MediaStore.Images.Media.insertImage(
+                context.contentResolver,
+                bitmap,
+                "CosmoNavigator_QR",
+                "Official CosmoNavigator download QR code"
+            )
+            if (imageUri.isNullOrBlank()) {
+                showMessage("Unable to prepare QR code for sharing.")
+                return
+            }
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, Uri.parse(imageUri))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(shareIntent, "Share CosmoNavigator QR Code"))
+        } catch (error: Exception) {
+            showMessage(error.message ?: "Unable to share QR code.")
+        }
+    }
+
+    fun openSupportEmail() {
+        val emailIntent = Intent(Intent.ACTION_SENDTO).apply {
+            data = Uri.parse("mailto:$COSMONAVIGATOR_SUPPORT_EMAIL")
+            putExtra(Intent.EXTRA_SUBJECT, "CosmoNavigator Support")
+        }
+        try {
+            context.startActivity(emailIntent)
+        } catch (_: Exception) {
+            showMessage("No email app found on this device.")
+        }
     }
 
     fun resetBackupDialog() {
@@ -241,195 +346,375 @@ fun MoreScreen(
 
     } else {
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(CosmicBackground)
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    horizontal = 20.dp,
-                    vertical = 24.dp
-                ),
-            verticalArrangement = Arrangement.spacedBy(22.dp)
-        ) {
-
-            // HEADER
-
+        Box(modifier = Modifier.fillMaxSize()) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = "More",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = CosmicTextPrimary,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Text(
-                    text = "Manage your CosmoNavigator experience",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = CosmicTextSecondary
-                )
-            }
-
-            // PROFILE CARD
-
-            Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onProfileClick),
-                shape = RoundedCornerShape(20.dp),
-                color = CosmicSurface
+                    .fillMaxSize()
+                    .background(CosmicBackground)
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        horizontal = 20.dp,
+                        vertical = 24.dp
+                    ),
+                verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically
+
+                // HEADER
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    Text(
+                        text = "More",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = CosmicTextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
 
-                    Box(
-                        modifier = Modifier
-                            .size(68.dp)
-                            .clip(CircleShape)
-                            .background(
-                                CosmicPrimary.copy(alpha = 0.15f)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (profileBitmap != null) {
-                            Image(
-                                bitmap = profileBitmap!!.asImageBitmap(),
-                                contentDescription = "Aspirant profile photo",
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(CircleShape),
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = "Default profile photo",
-                                tint = CosmicPrimary,
-                                modifier = Modifier.size(36.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(14.dp))
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text(
-                            text = profile.fullName.ifBlank {
-                                "Complete Your Profile"
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = CosmicTextPrimary
-                        )
-
-                        Text(
-                            text = "UPSC CSE ${goals.targetExamYear}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = CosmicPrimary
-                        )
-
-                        Text(
-                            text = profile.preparationStage,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = CosmicTextSecondary
-                        )
-                    }
-
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = "Edit profile",
-                        tint = CosmicTextSecondary
+                    Text(
+                        text = "Manage your CosmoNavigator experience",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = CosmicTextSecondary
                     )
                 }
-            }
 
-            // DAILY ROUTINE
+                // PROFILE CARD
 
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "DAILY ROUTINE",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = CosmicTextSecondary
-                )
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onProfileClick),
+                    shape = RoundedCornerShape(20.dp),
+                    color = CosmicSurface
+                ) {
+                    Row(
+                        modifier = Modifier.padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
 
-                MoreMenuItem(
-                    title = "Daily Timetable",
-                    subtitle = "Manage your complete 24-hour routine",
-                    icon = Icons.Default.Schedule,
-                    onClick = {
-                        showTimetableEditor = true
+                        Box(
+                            modifier = Modifier
+                                .size(68.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    CosmicPrimary.copy(alpha = 0.15f)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (profileBitmap != null) {
+                                Image(
+                                    bitmap = profileBitmap!!.asImageBitmap(),
+                                    contentDescription = "Aspirant profile photo",
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(CircleShape),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Person,
+                                    contentDescription = "Default profile photo",
+                                    tint = CosmicPrimary,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = profile.fullName.ifBlank {
+                                    "Complete Your Profile"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                color = CosmicTextPrimary
+                            )
+
+                            Text(
+                                text = "UPSC CSE ${goals.targetExamYear}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CosmicPrimary
+                            )
+
+                            Text(
+                                text = profile.preparationStage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CosmicTextSecondary
+                            )
+                        }
+
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Edit profile",
+                            tint = CosmicTextSecondary
+                        )
                     }
-                )
+                }
+
+                // DAILY ROUTINE
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "DAILY ROUTINE",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = CosmicTextSecondary
+                    )
+
+                    MoreMenuItem(
+                        title = "Daily Timetable",
+                        subtitle = "Manage your complete 24-hour routine",
+                        icon = Icons.Default.Schedule,
+                        onClick = {
+                            showTimetableEditor = true
+                        }
+                    )
+                }
+
+                // DATA AND BACKUP
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "DATA & BACKUP",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = CosmicTextSecondary
+                    )
+
+                    MoreMenuItem(
+                        title = "Backup & Restore",
+                        subtitle = "Create or restore an encrypted backup",
+                        icon = Icons.Default.Backup,
+                        onClick = {
+                            password = ""
+                            confirmPassword = ""
+                            showPassword = true
+                            showConfirmPassword = true
+                            dialogMode = BackupDialog.CREATE
+                        }
+                    )
+                }
+
+                // APP SECTION
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "APP",
+                        style = MaterialTheme.typography.labelMedium,
+
+                        color = CosmicTextSecondary
+                    )
+
+                    MoreMenuItem(
+                        title = "Update App",
+                        subtitle = "Visit the website every Sunday to check updates. • First update: 22 November 2026",
+                        icon = Icons.Default.CalendarMonth,
+                        onClick = {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(COSMONAVIGATOR_DOWNLOAD_URL))
+                            )
+                        }
+                    )
+
+                    MoreMenuItem(
+                        title = "Contact Support",
+                        subtitle = COSMONAVIGATOR_SUPPORT_EMAIL,
+                        icon = Icons.Default.Info,
+                        onClick = { openSupportEmail() }
+                    )
+
+                    MoreMenuItem(
+                        title = "About CosmoNavigator",
+                        subtitle = "Version 1.0 • App information",
+                        icon = Icons.Default.Info,
+                        onClick = { showAboutDialog = true }
+                    )
+                }
+
+                // SHARE APP
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "SHARE APP",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = CosmicTextSecondary
+                    )
+
+                    MoreMenuItem(
+                        title = "Share CosmoNavigator",
+                        subtitle = "Share the website download link with others",
+                        icon = Icons.Default.Share,
+                        onClick = { shareApp() }
+                    )
+
+                    MoreMenuItem(
+                        title = "Download QR Code",
+                        subtitle = "Scan to open the official download website",
+                        icon = Icons.Default.QrCode2,
+                        onClick = { showDownloadQr = true }
+                    )
+                }
+
             }
 
-            // DATA AND BACKUP
-
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            FloatingActionButton(
+                onClick = { showDownloadQr = true },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(20.dp),
+                containerColor = CosmicPrimary,
+                contentColor = Color.White
             ) {
-                Text(
-                    text = "DATA & BACKUP",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = CosmicTextSecondary
-                )
-
-                MoreMenuItem(
-                    title = "Backup & Restore",
-                    subtitle = "Create or restore an encrypted backup",
-                    icon = Icons.Default.Backup,
-                    onClick = {
-                        password = ""
-                        confirmPassword = ""
-                        showPassword = true
-                        showConfirmPassword = true
-                        dialogMode = BackupDialog.CREATE
-                    }
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = "Share or download CosmoNavigator"
                 )
             }
-
-            // APP SECTION
-
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "APP",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = CosmicTextSecondary
-                )
-
-                MoreMenuItem(
-                    title = "Settings",
-                    subtitle = "App preferences and customization",
-                    icon = Icons.Default.Settings,
-                    onClick = {}
-                )
-
-                MoreMenuItem(
-                    title = "About CosmoNavigator",
-                    subtitle = "Application information and version",
-                    icon = Icons.Default.Info,
-                    onClick = {}
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = "COSMONAVIGATOR 2.0",
-                modifier = Modifier.fillMaxWidth(),
-                style = MaterialTheme.typography.labelSmall,
-                color = CosmicTextSecondary
-            )
         }
+    }
+
+    if (showAboutDialog) {
+        AlertDialog(
+            onDismissRequest = { showAboutDialog = false },
+            containerColor = CosmicSurface,
+            title = {
+                Text("About CosmoNavigator 1.0", color = CosmicTextPrimary)
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 460.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        "Your UPSC preparation companion — organize your preparation, " +
+                                "track progress, and keep your study resources in one place.",
+                        color = CosmicTextSecondary,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    AboutFeatureRow(
+                        Icons.Default.Info,
+                        "Current Version",
+                        "CosmoNavigator 1.0"
+                    )
+                    AboutFeatureRow(
+                        Icons.Default.CalendarMonth,
+                        "Upcoming Versions",
+                        "Future updates will be numbered 1.1, 1.2, 1.3, and so on."
+                    )
+                    AboutFeatureRow(Icons.Default.Person, "Aspirant Profile", "Keep your profile and preparation details.")
+                    AboutFeatureRow(Icons.Default.CalendarMonth, "Study Planner", "Organize UPSC subjects, targets, and preparation tasks.")
+                    AboutFeatureRow(Icons.Default.Schedule, "Daily Timetable", "Plan and manage your daily 24-hour routine.")
+                    AboutFeatureRow(Icons.Default.Backup, "Encrypted Backup & Restore", "Create password-protected backups and restore your data.")
+                    AboutFeatureRow(Icons.Default.FolderOpen, "CosmoVault", "Store and organize notes, PDFs, images, and study documents.")
+                    AboutFeatureRow(Icons.Default.Share, "Share & Download", "Share the official app link or scan its download QR code.")
+                    AboutFeatureRow(Icons.Default.CalendarMonth, "App Updates", "First update on 22 November 2026. New updates are released every Sunday.")
+                    Text(
+                        "Support: $COSMONAVIGATOR_SUPPORT_EMAIL",
+                        color = CosmicPrimary,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.clickable { openSupportEmail() }
+                    )
+                    Divider(color = CosmicTextSecondary.copy(alpha = 0.25f))
+                    Text(
+                        "Developed By Er. Abhayraj Patel ( CosmoTrinity )",
+                        color = CosmicTextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        COSMONAVIGATOR_DOWNLOAD_URL,
+                        color = CosmicPrimary,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.clickable {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(COSMONAVIGATOR_DOWNLOAD_URL)))
+                        }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAboutDialog = false }) { Text("Close") }
+            },
+            dismissButton = {
+                TextButton(onClick = { shareApp() }) {
+                    Icon(Icons.Default.Share, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Share App")
+                }
+            }
+        )
+    }
+
+    if (showDownloadQr) {
+        AlertDialog(
+            onDismissRequest = { showDownloadQr = false },
+            containerColor = CosmicSurface,
+            title = {
+                Text("Download CosmoNavigator", color = CosmicTextPrimary)
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    downloadQrBitmap?.let {
+                        Image(
+                            bitmap = it.asImageBitmap(),
+                            contentDescription = "QR code to download CosmoNavigator",
+                            modifier = Modifier.size(220.dp),
+                            contentScale = ContentScale.Fit
+                        )
+                    } ?: Text(
+                        "Unable to generate QR code.",
+                        color = CosmicTextSecondary
+                    )
+                    Text(
+                        text = "Scan this QR code to visit the official download page.",
+                        color = CosmicTextSecondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = COSMONAVIGATOR_DOWNLOAD_URL,
+                        color = CosmicPrimary,
+                        style = MaterialTheme.typography.labelSmall,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TextButton(
+                        onClick = { saveQrLauncher.launch("CosmoNavigator_QR.png") },
+                        enabled = downloadQrBitmap != null
+                    ) {
+                        Text("Download QR")
+                    }
+                    TextButton(onClick = { shareQrCode() }, enabled = downloadQrBitmap != null) {
+                        Text("Share QR")
+                    }
+                    TextButton(onClick = { shareApp() }) {
+                        Text("Share Link")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDownloadQr = false }) {
+                    Text("Close")
+                }
+            }
+        )
     }
 
     // BACKUP AND RESTORE DIALOGS
@@ -477,6 +762,20 @@ fun MoreScreen(
                             style = MaterialTheme.typography.bodyMedium
                         )
 
+                        Text(
+                            text = "PASSWORD",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CosmicTextSecondary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        Text(
+                            text = "BACKUP PASSWORD",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CosmicTextSecondary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
                         OutlinedTextField(
                             value = password,
                             onValueChange = {
@@ -485,11 +784,9 @@ fun MoreScreen(
                                     .take(BACKUP_PASSWORD_LENGTH)
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            label = {
-                                Text("Backup password")
-                            },
+                            colors = backupTextFieldColors,
                             placeholder = {
-                                Text("Example: Abhay123")
+                                Text("Enter 8-char password")
                             },
                             visualTransformation = if (showPassword) {
                                 VisualTransformation.None
@@ -520,6 +817,13 @@ fun MoreScreen(
                             enabled = !isProcessing
                         )
 
+                        Text(
+                            text = "CONFIRM PASSWORD",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CosmicTextSecondary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
                         OutlinedTextField(
                             value = confirmPassword,
                             onValueChange = {
@@ -528,8 +832,9 @@ fun MoreScreen(
                                     .take(BACKUP_PASSWORD_LENGTH)
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            label = {
-                                Text("Confirm password")
+                            colors = backupTextFieldColors,
+                            placeholder = {
+                                Text("Re-enter your password")
                             },
                             visualTransformation = if (showConfirmPassword) {
                                 VisualTransformation.None
@@ -677,11 +982,9 @@ fun MoreScreen(
                                     .take(BACKUP_PASSWORD_LENGTH)
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            label = {
-                                Text("Backup password")
-                            },
+                            colors = backupTextFieldColors,
                             placeholder = {
-                                Text("Enter 8 characters")
+                                Text("Enter your 8-character password")
                             },
                             singleLine = true,
                             enabled = !isProcessing,
@@ -871,6 +1174,50 @@ fun MoreScreen(
             },
             confirmButton = {}
         )
+    }
+}
+
+private fun createDownloadQrBitmap(content: String): Bitmap? {
+    return try {
+        val matrix = QRCodeWriter().encode(
+            content,
+            BarcodeFormat.QR_CODE,
+            640,
+            640
+        )
+        val bitmap = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
+        for (x in 0 until 640) {
+            for (y in 0 until 640) {
+                bitmap.setPixel(
+                    x,
+                    y,
+                    if (matrix[x, y]) android.graphics.Color.BLACK
+                    else android.graphics.Color.WHITE
+                )
+            }
+        }
+        bitmap
+    } catch (_: Exception) {
+        null
+    }
+}
+
+@Composable
+private fun AboutFeatureRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    description: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = CosmicPrimary, modifier = Modifier.size(22.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = CosmicTextPrimary, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+            Text(description, color = CosmicTextSecondary, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 

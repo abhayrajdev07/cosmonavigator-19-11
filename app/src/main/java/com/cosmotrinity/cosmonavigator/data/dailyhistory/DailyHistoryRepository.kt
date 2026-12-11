@@ -1,6 +1,8 @@
+package com.cosmotrinity.cosmonavigator.data.dailyhistory
 
-package com.cosmotrinity.cosmonavigator.data
-
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableDao
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableEntity
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableRepository
 import kotlinx.coroutines.flow.Flow
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -140,7 +142,7 @@ class DailyHistoryRepository(
             "Date must use DD-MM-YYYY format."
         }
 
-        require(date == DailyTimetableRepository.currentDate()) {
+        require(date == DailyTimetableRepository.Companion.currentDate()) {
             "Daily history can only be captured for today."
         }
 

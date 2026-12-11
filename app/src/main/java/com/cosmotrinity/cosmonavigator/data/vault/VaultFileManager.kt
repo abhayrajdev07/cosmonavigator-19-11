@@ -1,5 +1,4 @@
-
-package com.cosmotrinity.cosmonavigator.data
+package com.cosmotrinity.cosmonavigator.data.vault
 
 import android.content.Context
 import android.net.Uri

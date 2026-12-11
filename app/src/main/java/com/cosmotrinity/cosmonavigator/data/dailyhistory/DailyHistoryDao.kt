@@ -1,5 +1,4 @@
-
-package com.cosmotrinity.cosmonavigator.data
+package com.cosmotrinity.cosmonavigator.data.dailyhistory
 
 import androidx.room.Dao
 import androidx.room.Insert

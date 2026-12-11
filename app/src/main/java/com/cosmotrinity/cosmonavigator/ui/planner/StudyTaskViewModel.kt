@@ -3,8 +3,8 @@ package com.cosmotrinity.cosmonavigator.ui.planner
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.cosmotrinity.cosmonavigator.data.StudyTaskEntity
-import com.cosmotrinity.cosmonavigator.data.StudyTaskRepository
+import com.cosmotrinity.cosmonavigator.data.studytask.StudyTaskEntity
+import com.cosmotrinity.cosmonavigator.data.studytask.StudyTaskRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn

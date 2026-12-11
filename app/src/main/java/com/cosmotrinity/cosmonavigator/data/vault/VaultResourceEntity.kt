@@ -1,5 +1,4 @@
-
-package com.cosmotrinity.cosmonavigator.data
+package com.cosmotrinity.cosmonavigator.data.vault
 
 import androidx.room.Entity
 import androidx.room.Index

@@ -3,7 +3,7 @@ package com.cosmotrinity.cosmonavigator.ui.planner
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import com.cosmotrinity.cosmonavigator.data.UpscSubjectRepository
+import com.cosmotrinity.cosmonavigator.data.upsc.subject.UpscSubjectRepository
 
 class UpscSubjectViewModelFactory(
     private val repository: UpscSubjectRepository,

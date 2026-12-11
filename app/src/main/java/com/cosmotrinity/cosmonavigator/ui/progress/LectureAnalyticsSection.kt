@@ -39,9 +39,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.cosmotrinity.cosmonavigator.data.UpscLectureEntity
-import com.cosmotrinity.cosmonavigator.data.UpscLectureRepository
-import com.cosmotrinity.cosmonavigator.data.UpscSubjectEntity
+import com.cosmotrinity.cosmonavigator.data.upsc.lecture.UpscLectureEntity
+import com.cosmotrinity.cosmonavigator.data.upsc.lecture.UpscLectureRepository
+import com.cosmotrinity.cosmonavigator.data.upsc.subject.UpscSubjectEntity
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import java.text.SimpleDateFormat

@@ -7,7 +7,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,10 +15,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.*
@@ -35,10 +31,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cosmotrinity.cosmonavigator.data.DataStoreManager
-import com.cosmotrinity.cosmonavigator.data.DailyStudySessionEntity
-import com.cosmotrinity.cosmonavigator.data.DailyTimetableEntity
-import com.cosmotrinity.cosmonavigator.data.DailyTimetableRepository
-import com.cosmotrinity.cosmonavigator.data.DailySleepRecordRepository
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyStudySessionEntity
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableEntity
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableRepository
+import com.cosmotrinity.cosmonavigator.data.sleep.DailySleepRecordRepository
 import com.cosmotrinity.cosmonavigator.data.StoredAspirantGoals
 import com.cosmotrinity.cosmonavigator.data.StoredAspirantProfile
 import kotlinx.coroutines.delay

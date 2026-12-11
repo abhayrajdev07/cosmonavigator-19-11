@@ -10,7 +10,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -24,9 +23,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cosmotrinity.cosmonavigator.data.DataStoreManager
-import com.cosmotrinity.cosmonavigator.data.UpscSubjectEntity
-import com.cosmotrinity.cosmonavigator.data.UpscSubjectRepository
-import com.cosmotrinity.cosmonavigator.data.UpscLectureRepository
+import com.cosmotrinity.cosmonavigator.data.upsc.subject.UpscSubjectEntity
+import com.cosmotrinity.cosmonavigator.data.upsc.subject.UpscSubjectRepository
+import com.cosmotrinity.cosmonavigator.data.upsc.lecture.UpscLectureRepository
 
 private enum class SubjectGroup {
     COMPLETED,

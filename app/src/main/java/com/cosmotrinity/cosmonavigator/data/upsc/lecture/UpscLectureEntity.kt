@@ -1,10 +1,10 @@
-
-package com.cosmotrinity.cosmonavigator.data
+package com.cosmotrinity.cosmonavigator.data.upsc.lecture
 
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.cosmotrinity.cosmonavigator.data.upsc.subject.UpscSubjectEntity
 
 @Entity(
     tableName = "upsc_lectures",

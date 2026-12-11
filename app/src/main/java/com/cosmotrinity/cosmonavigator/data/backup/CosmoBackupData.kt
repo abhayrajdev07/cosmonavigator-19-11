@@ -3,15 +3,15 @@ package com.cosmotrinity.cosmonavigator.data.backup
 
 import com.cosmotrinity.cosmonavigator.data.StoredAspirantProfile
 import com.cosmotrinity.cosmonavigator.data.StoredAspirantGoals
-import com.cosmotrinity.cosmonavigator.data.UpscSubjectEntity
-import com.cosmotrinity.cosmonavigator.data.UpscLectureEntity
-import com.cosmotrinity.cosmonavigator.data.DailyHistoryEntity
-import com.cosmotrinity.cosmonavigator.data.DailyHistoryActivityEntity
-import com.cosmotrinity.cosmonavigator.data.DailyTimetableSettingsEntity
-import com.cosmotrinity.cosmonavigator.data.DailyTimetableEntity
-import com.cosmotrinity.cosmonavigator.data.DailyTimetableCompletionEntity
-import com.cosmotrinity.cosmonavigator.data.DailyStudySessionEntity
-import com.cosmotrinity.cosmonavigator.data.DailySleepRecordEntity
+import com.cosmotrinity.cosmonavigator.data.upsc.subject.UpscSubjectEntity
+import com.cosmotrinity.cosmonavigator.data.upsc.lecture.UpscLectureEntity
+import com.cosmotrinity.cosmonavigator.data.dailyhistory.DailyHistoryEntity
+import com.cosmotrinity.cosmonavigator.data.dailyhistory.DailyHistoryActivityEntity
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableSettingsEntity
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableEntity
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableCompletionEntity
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyStudySessionEntity
+import com.cosmotrinity.cosmonavigator.data.sleep.DailySleepRecordEntity
 
 /**
  * Complete data structure for CosmoNavigator encrypted backup.

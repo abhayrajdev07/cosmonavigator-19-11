@@ -1,5 +1,4 @@
-
-package com.cosmotrinity.cosmonavigator.data
+package com.cosmotrinity.cosmonavigator.data.upsc.subject
 
 import androidx.room.Dao
 import androidx.room.Delete

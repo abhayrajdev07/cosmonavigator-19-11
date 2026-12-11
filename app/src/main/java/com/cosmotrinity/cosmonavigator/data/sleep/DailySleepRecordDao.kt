@@ -1,5 +1,4 @@
-
-package com.cosmotrinity.cosmonavigator.data
+package com.cosmotrinity.cosmonavigator.data.sleep
 
 import androidx.room.Dao
 import androidx.room.Insert

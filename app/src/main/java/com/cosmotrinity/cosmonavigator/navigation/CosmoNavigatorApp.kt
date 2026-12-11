@@ -21,13 +21,13 @@ import androidx.compose.ui.platform.LocalContext
 
 import com.cosmotrinity.cosmonavigator.data.CosmoDatabase
 import com.cosmotrinity.cosmonavigator.data.DataStoreManager
-import com.cosmotrinity.cosmonavigator.data.DailyHistoryRepository
-import com.cosmotrinity.cosmonavigator.data.DailyTimetableRepository
-import com.cosmotrinity.cosmonavigator.data.DailySleepRecordRepository
-import com.cosmotrinity.cosmonavigator.data.UpscLectureRepository
-import com.cosmotrinity.cosmonavigator.data.UpscSubjectRepository
-import com.cosmotrinity.cosmonavigator.data.VaultResourceRepository
-import com.cosmotrinity.cosmonavigator.data.VaultFileManager
+import com.cosmotrinity.cosmonavigator.data.dailyhistory.DailyHistoryRepository
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableRepository
+import com.cosmotrinity.cosmonavigator.data.sleep.DailySleepRecordRepository
+import com.cosmotrinity.cosmonavigator.data.upsc.lecture.UpscLectureRepository
+import com.cosmotrinity.cosmonavigator.data.upsc.subject.UpscSubjectRepository
+import com.cosmotrinity.cosmonavigator.data.vault.VaultResourceRepository
+import com.cosmotrinity.cosmonavigator.data.vault.VaultFileManager
 
 import com.cosmotrinity.cosmonavigator.ui.calendar.CalendarScreen
 import com.cosmotrinity.cosmonavigator.ui.components.CosmoBottomBar

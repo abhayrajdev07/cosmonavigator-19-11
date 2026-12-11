@@ -3,8 +3,8 @@ package com.cosmotrinity.cosmonavigator.ui.planner
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.cosmotrinity.cosmonavigator.data.UpscLectureEntity
-import com.cosmotrinity.cosmonavigator.data.UpscLectureRepository
+import com.cosmotrinity.cosmonavigator.data.upsc.lecture.UpscLectureEntity
+import com.cosmotrinity.cosmonavigator.data.upsc.lecture.UpscLectureRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn

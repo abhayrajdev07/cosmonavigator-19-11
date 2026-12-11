@@ -3,6 +3,7 @@ package com.cosmotrinity.cosmonavigator.ui.planner
 
 import android.app.DatePickerDialog
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,9 +18,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
-import com.cosmotrinity.cosmonavigator.data.UpscLectureRepository
-import com.cosmotrinity.cosmonavigator.data.UpscSubjectEntity
-import com.cosmotrinity.cosmonavigator.data.UpscSubjectRepository
+import com.cosmotrinity.cosmonavigator.data.upsc.lecture.UpscLectureRepository
+import com.cosmotrinity.cosmonavigator.data.upsc.subject.UpscSubjectRepository
 import com.cosmotrinity.cosmonavigator.ui.theme.*
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -132,7 +132,8 @@ fun SubjectDetailScreen(
         mutableStateOf(false)
     }
 
-    // Load saved subject data from Room
+    // Load saved subject data from Room. Subject status is user-controlled and
+    // must not be inferred from lecture completion percentage.
     LaunchedEffect(subject) {
         val savedSubject = subject ?: return@LaunchedEffect
 
@@ -372,82 +373,132 @@ fun SubjectDetailScreen(
                     }
                 }
 
-                // STUDY TIMELINE
-
+                // COMPACT DATE SUMMARY: start on the left, target completion on the right.
                 Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = CosmicSurface
-                    ),
-                    shape = RoundedCornerShape(20.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = CosmicSurface),
+                    shape = RoundedCornerShape(14.dp)
                 ) {
-                    Column(Modifier.padding(18.dp)) {
-
-                        SectionHeading(
-                            Icons.Default.CalendarMonth,
-                            "STUDY TIMELINE",
-                            Color(0xFF75B8FF)
-                        )
-
-                        Spacer(Modifier.height(14.dp))
-
-                        DateSettingRow(
-                            label = "Start date",
-                            date = startDate.ifBlank {
-                                "Select start date"
-                            },
-                            icon = Icons.Default.PlayCircle,
-                            color = Color(0xFF55D6A0)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    showDatePicker(startDate, true) {
+                                        startDate = it
+                                        val target = parseSubjectDate(targetDate)
+                                        val selected = parseSubjectDate(it)
+                                        if (target != null && selected != null && target.before(selected)) {
+                                            targetDate = ""
+                                        }
+                                    }
+                                },
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            showDatePicker(startDate, true) {
-                                startDate = it
+                            Icon(
+                                Icons.Default.PlayCircle,
+                                contentDescription = null,
+                                tint = Color(0xFF55D6A0),
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    "START DATE",
+                                    color = CosmicTextSecondary,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                Text(
+                                    startDate.ifBlank { "Not set" },
+                                    color = CosmicTextPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1
+                                )
+                            }
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                Icons.Default.CalendarMonth,
+                                contentDescription = "Choose start date",
+                                tint = CosmicSecondary,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
 
-                                val target = parseSubjectDate(targetDate)
-                                val selected = parseSubjectDate(it)
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(34.dp)
+                                .padding(vertical = 2.dp)
+                                .then(Modifier),
+                        ) {
+                            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                                drawLine(
+                                    color = CosmicSurfaceVariant,
+                                    start = androidx.compose.ui.geometry.Offset(size.width / 2f, 0f),
+                                    end = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height),
+                                    strokeWidth = 1.dp.toPx()
+                                )
+                            }
+                        }
 
-                                if (
-                                    target != null &&
-                                    selected != null &&
-                                    target.before(selected)
-                                ) {
-                                    targetDate = ""
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    showDatePicker(targetDate, false) { targetDate = it }
                                 }
-                            }
-                        }
-
-                        HorizontalDivider(color = CosmicSurfaceVariant)
-
-                        DateSettingRow(
-                            label = "Target completion",
-                            date = targetDate.ifBlank {
-                                "Select target date"
-                            },
-                            icon = Icons.Default.Flag,
-                            color = Color(0xFFFFC857)
+                                .padding(start = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            showDatePicker(targetDate, false) {
-                                targetDate = it
+                            Icon(
+                                Icons.Default.Flag,
+                                contentDescription = null,
+                                tint = Color(0xFFFFC857),
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    "COMPLETE BY",
+                                    color = CosmicTextSecondary,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                Text(
+                                    targetDate.ifBlank { "Not set" },
+                                    color = CosmicTextPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1
+                                )
                             }
+                            Icon(
+                                Icons.Default.CalendarMonth,
+                                contentDescription = "Choose completion date",
+                                tint = CosmicSecondary,
+                                modifier = Modifier.size(17.dp)
+                            )
                         }
-
-                        Spacer(Modifier.height(6.dp))
-
-                        Text(
-                            "Date format: DD-MM-YYYY",
-                            color = CosmicTextSecondary,
-                            style = MaterialTheme.typography.labelSmall
-                        )
                     }
                 }
 
-                // LECTURE OVERVIEW
+                // COMPACT LECTURE OVERVIEW
 
                 Card(
                     colors = CardDefaults.cardColors(
                         containerColor = CosmicSurface
                     ),
-                    shape = RoundedCornerShape(20.dp)
+                    shape = RoundedCornerShape(18.dp)
                 ) {
-                    Column(Modifier.padding(18.dp)) {
+                    Column(Modifier.padding(12.dp)) {
 
                         SectionHeading(
                             Icons.Default.MenuBook,
@@ -455,11 +506,11 @@ fun SubjectDetailScreen(
                             Color(0xFFB69CFF)
                         )
 
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(9.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             LectureStat(
                                 "Total",
@@ -486,7 +537,7 @@ fun SubjectDetailScreen(
                             )
                         }
 
-                        Spacer(Modifier.height(20.dp))
+                        Spacer(Modifier.height(10.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -504,22 +555,24 @@ fun SubjectDetailScreen(
                             )
                         }
 
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(5.dp))
 
                         LinearProgressIndicator(
                             progress = { progress },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(9.dp),
+                                .height(6.dp),
                             color = Color(0xFF55D6A0),
                             trackColor = CosmicSurfaceVariant
                         )
 
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(10.dp))
 
                         Button(
                             onClick = onManageLectures,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(60.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = CosmicPrimary
                             ),
@@ -594,6 +647,7 @@ fun SubjectDetailScreen(
                             saveMessage = null
 
                             try {
+                                // Persist the selected subject status independently of lecture progress.
                                 val updatedSubject = currentSubject.copy(
                                     status = status,
                                     startDate = startDate,
@@ -695,56 +749,6 @@ private fun SectionHeading(
 }
 
 @Composable
-private fun DateSettingRow(
-    label: String,
-    date: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    color: Color,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = color,
-                modifier = Modifier.size(22.dp)
-            )
-
-            Spacer(Modifier.width(12.dp))
-
-            Column {
-                Text(
-                    label,
-                    color = CosmicTextSecondary,
-                    style = MaterialTheme.typography.bodySmall
-                )
-
-                Text(
-                    date,
-                    color = CosmicTextPrimary,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-        }
-
-        IconButton(onClick = onClick) {
-            Icon(
-                Icons.Default.EditCalendar,
-                contentDescription = "Set date",
-                tint = color
-            )
-        }
-    }
-}
-
-@Composable
 private fun LectureStat(
     label: String,
     value: Int,
@@ -759,24 +763,24 @@ private fun LectureStat(
     ) {
         Column(
             modifier = Modifier.padding(
-                vertical = 14.dp,
-                horizontal = 6.dp
+                vertical = 9.dp,
+                horizontal = 5.dp
             ),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Icon(
                 icon,
                 contentDescription = null,
                 tint = color,
-                modifier = Modifier.size(23.dp)
+                modifier = Modifier.size(19.dp)
             )
 
             Text(
                 value.toString(),
                 color = color,
                 fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleMedium
             )
 
             Text(
@@ -787,3 +791,4 @@ private fun LectureStat(
         }
     }
 }
+

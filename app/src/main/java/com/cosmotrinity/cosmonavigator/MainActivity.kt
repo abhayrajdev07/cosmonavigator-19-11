@@ -22,7 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.cosmotrinity.cosmonavigator.data.CosmoDatabase
 import com.cosmotrinity.cosmonavigator.data.DataStoreManager
-import com.cosmotrinity.cosmonavigator.data.StudyTaskRepository
+import com.cosmotrinity.cosmonavigator.data.studytask.StudyTaskRepository
 import com.cosmotrinity.cosmonavigator.data.StoredAspirantGoals
 import com.cosmotrinity.cosmonavigator.data.StoredAspirantProfile
 import com.cosmotrinity.cosmonavigator.navigation.CosmoNavigatorApp

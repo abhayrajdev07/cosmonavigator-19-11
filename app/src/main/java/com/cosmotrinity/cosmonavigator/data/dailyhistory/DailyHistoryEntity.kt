@@ -1,5 +1,4 @@
-
-package com.cosmotrinity.cosmonavigator.data
+package com.cosmotrinity.cosmonavigator.data.dailyhistory
 
 import androidx.room.Entity
 import androidx.room.ForeignKey

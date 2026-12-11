@@ -19,7 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.cosmotrinity.cosmonavigator.data.DailySleepRecordRepository
+import com.cosmotrinity.cosmonavigator.data.sleep.DailySleepRecordRepository
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant

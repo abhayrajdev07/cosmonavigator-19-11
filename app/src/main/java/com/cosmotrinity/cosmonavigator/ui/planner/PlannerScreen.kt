@@ -1,3 +1,4 @@
+
 package com.cosmotrinity.cosmonavigator.ui.planner
 
 import androidx.activity.compose.BackHandler
@@ -18,9 +19,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.cosmotrinity.cosmonavigator.data.DataStoreManager
 import com.cosmotrinity.cosmonavigator.data.StoredAspirantGoals
-import com.cosmotrinity.cosmonavigator.data.UpscLectureRepository
-import com.cosmotrinity.cosmonavigator.data.UpscSubjectEntity
-import com.cosmotrinity.cosmonavigator.data.UpscSubjectRepository
+import com.cosmotrinity.cosmonavigator.data.upsc.lecture.UpscLectureRepository
+import com.cosmotrinity.cosmonavigator.data.upsc.subject.UpscSubjectEntity
+import com.cosmotrinity.cosmonavigator.data.upsc.subject.UpscSubjectRepository
 import com.cosmotrinity.cosmonavigator.ui.theme.*
 import kotlinx.coroutines.launch
 
@@ -216,16 +217,14 @@ private fun UPSCPathHomeScreen(
 
     val totalSubjects = UpscSubjectCatalog.categories.sumOf { it.subjects.size }
 
-    // Overall completion is measured by fully completed subjects.
-    // Lecture counts determine whether a saved subject is completed or in progress.
+    // Subject status is independent of lecture completion.
+    // The board follows the status explicitly selected and saved by the user.
     val completedSubjects = savedSubjects.count { subject ->
-        subject.totalLectures > 0 &&
-                subject.completedLectures >= subject.totalLectures
+        subject.status == "Completed"
     }
 
     val inProgressSubjects = savedSubjects.count { subject ->
-        subject.totalLectures > 0 &&
-                subject.completedLectures < subject.totalLectures
+        subject.status == "In Progress"
     }
 
     val pendingLectures = savedSubjects.sumOf { subject ->
@@ -313,7 +312,7 @@ private fun UPSCPathHomeScreen(
                     )
 
                     Text(
-                        "$completedSubjects of $totalSubjects subjects fully completed. Subject completion is calculated from lecture records.",
+                        "$completedSubjects of $totalSubjects subjects marked as completed. Subject status is independent of lecture progress.",
                         color = CosmicTextSecondary,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -452,6 +451,17 @@ private fun CategoryDetailScreen(
         .getSubjectsByCategory(targetExamYear, category.title)
         .collectAsState(initial = emptyList())
 
+    // Keep the syllabus order within each status group, while prioritizing
+    // Completed -> In Progress -> On Hold -> Not Started.
+    val orderedSubjects = category.subjects.sortedBy { subjectName ->
+        when (savedSubjects.firstOrNull { it.subjectName == subjectName }?.status) {
+            "Completed" -> 0
+            "In Progress" -> 1
+            "On Hold" -> 2
+            else -> 3 // Not Started or no saved subject record yet
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -500,7 +510,7 @@ private fun CategoryDetailScreen(
             contentPadding = PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(category.subjects) { subject ->
+            items(orderedSubjects) { subject ->
                 val savedSubject = savedSubjects.firstOrNull {
                     it.subjectName == subject
                 }
@@ -534,6 +544,7 @@ private fun SubjectProgressCard(
     }
 
     val progressPercent = (progress * 100).toInt()
+    // Show the saved subject status; 100% lecture progress does not mean the subject is completed.
     val status = subject?.status ?: "Not Started"
 
     val statusColor = when (status) {
@@ -627,3 +638,4 @@ private fun SubjectProgressCard(
         }
     }
 }
+

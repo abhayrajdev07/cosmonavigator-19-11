@@ -1,5 +1,4 @@
-
-package com.cosmotrinity.cosmonavigator.data
+package com.cosmotrinity.cosmonavigator.data.studytask
 
 import kotlinx.coroutines.flow.Flow
 

@@ -1,4 +1,3 @@
-
 package com.cosmotrinity.cosmonavigator.ui.planner
 
 data class UpscSubjectCategory(
@@ -61,12 +60,7 @@ object UpscSubjectCatalog {
             title = "CSAT",
             description = "Civil Services Aptitude Test",
             subjects = listOf(
-                "Comprehension",
-                "Logical Reasoning",
-                "Analytical Ability",
-                "Basic Numeracy",
-                "Data Interpretation",
-                "Decision Making"
+                "CSAT"
             )
         ),
 
@@ -92,9 +86,8 @@ object UpscSubjectCatalog {
             description = "Integrated current affairs preparation",
             subjects = listOf(
                 "Daily Current Affairs",
-                "Monthly Current Affairs",
-                "Government Schemes",
-                "Reports & Indices"
+                "Weekly Current Affairs",
+                "Monthly Current Affairs"
             )
         ),
 

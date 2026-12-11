@@ -3,15 +3,15 @@ package com.cosmotrinity.cosmonavigator.data.backup
 
 import com.cosmotrinity.cosmonavigator.data.StoredAspirantProfile
 import com.cosmotrinity.cosmonavigator.data.StoredAspirantGoals
-import com.cosmotrinity.cosmonavigator.data.UpscSubjectEntity
-import com.cosmotrinity.cosmonavigator.data.UpscLectureEntity
-import com.cosmotrinity.cosmonavigator.data.DailyHistoryEntity
-import com.cosmotrinity.cosmonavigator.data.DailyHistoryActivityEntity
-import com.cosmotrinity.cosmonavigator.data.DailyTimetableSettingsEntity
-import com.cosmotrinity.cosmonavigator.data.DailyTimetableEntity
-import com.cosmotrinity.cosmonavigator.data.DailyTimetableCompletionEntity
-import com.cosmotrinity.cosmonavigator.data.DailyStudySessionEntity
-import com.cosmotrinity.cosmonavigator.data.DailySleepRecordEntity
+import com.cosmotrinity.cosmonavigator.data.upsc.subject.UpscSubjectEntity
+import com.cosmotrinity.cosmonavigator.data.upsc.lecture.UpscLectureEntity
+import com.cosmotrinity.cosmonavigator.data.dailyhistory.DailyHistoryEntity
+import com.cosmotrinity.cosmonavigator.data.dailyhistory.DailyHistoryActivityEntity
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableSettingsEntity
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableEntity
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableCompletionEntity
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyStudySessionEntity
+import com.cosmotrinity.cosmonavigator.data.sleep.DailySleepRecordEntity
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -637,10 +637,15 @@ object CosmoBackupJson {
         }
 
         // COMPLETION VALIDATION
+        // Completion records are historical. A user may delete or replace
+        // a recurring timetable activity while editing the timetable, but
+        // its older completion records must remain valid and restorable.
+        // Therefore, do not require activityId to exist in the current
+        // dailyTimetableActivities collection.
         require(
             backup.dailyTimetableCompletions.all {
                 it.id > 0 &&
-                        it.activityId in timetableActivityIds &&
+                        it.activityId > 0 &&
                         it.studyDate.isNotBlank() &&
                         it.status in setOf("PENDING", "DONE", "NOT_DONE")
             }
@@ -658,10 +663,12 @@ object CosmoBackupJson {
         }
 
         // STUDY SESSION VALIDATION
+        // Sessions also represent historical activity. Keep sessions even
+        // when their original recurring activity has since been deleted.
         require(
             backup.dailyStudySessions.all {
                 it.id > 0 &&
-                        it.activityId in timetableActivityIds &&
+                        it.activityId > 0 &&
                         it.studyDate.isNotBlank() &&
                         it.startedAt > 0 &&
                         it.durationSeconds >= 0 &&

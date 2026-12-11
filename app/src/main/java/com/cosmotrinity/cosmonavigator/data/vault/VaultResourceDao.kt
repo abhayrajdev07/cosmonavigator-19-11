@@ -1,5 +1,4 @@
-
-package com.cosmotrinity.cosmonavigator.data
+package com.cosmotrinity.cosmonavigator.data.vault
 
 import androidx.room.Dao
 import androidx.room.Delete

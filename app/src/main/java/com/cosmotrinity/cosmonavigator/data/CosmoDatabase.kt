@@ -1,4 +1,3 @@
-
 package com.cosmotrinity.cosmonavigator.data
 
 import android.content.Context
@@ -7,12 +6,33 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.cosmotrinity.cosmonavigator.data.dailyhistory.DailyHistoryActivityEntity
+import com.cosmotrinity.cosmonavigator.data.dailyhistory.DailyHistoryDao
+import com.cosmotrinity.cosmonavigator.data.dailyhistory.DailyHistoryEntity
+import com.cosmotrinity.cosmonavigator.data.sleep.DailySleepRecordDao
+import com.cosmotrinity.cosmonavigator.data.sleep.DailySleepRecordEntity
+import com.cosmotrinity.cosmonavigator.data.studytask.StudyTaskDao
+import com.cosmotrinity.cosmonavigator.data.studytask.StudyTaskEntity
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyStudySessionEntity
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableCompletionEntity
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableDao
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableEntity
+import com.cosmotrinity.cosmonavigator.data.timetable.DailyTimetableSettingsEntity
+import com.cosmotrinity.cosmonavigator.data.upsc.lecture.UpscLectureDao
+import com.cosmotrinity.cosmonavigator.data.upsc.lecture.UpscLectureEntity
+import com.cosmotrinity.cosmonavigator.data.upsc.lectureschedule.UpscLectureScheduleDao
+import com.cosmotrinity.cosmonavigator.data.upsc.lectureschedule.UpscLectureScheduleEntity
+import com.cosmotrinity.cosmonavigator.data.upsc.subject.UpscSubjectDao
+import com.cosmotrinity.cosmonavigator.data.upsc.subject.UpscSubjectEntity
+import com.cosmotrinity.cosmonavigator.data.vault.VaultResourceDao
+import com.cosmotrinity.cosmonavigator.data.vault.VaultResourceEntity
 
 @Database(
     entities = [
         StudyTaskEntity::class,
         UpscSubjectEntity::class,
         UpscLectureEntity::class,
+        UpscLectureScheduleEntity::class,
         DailyTimetableSettingsEntity::class,
         DailyTimetableEntity::class,
         DailyTimetableCompletionEntity::class,
@@ -24,7 +44,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         // COSMOVault
         VaultResourceEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class CosmoDatabase : RoomDatabase() {
@@ -34,6 +54,8 @@ abstract class CosmoDatabase : RoomDatabase() {
     abstract fun upscSubjectDao(): UpscSubjectDao
 
     abstract fun upscLectureDao(): UpscLectureDao
+
+    abstract fun upscLectureScheduleDao(): UpscLectureScheduleDao
 
     abstract fun dailyTimetableDao(): DailyTimetableDao
 
@@ -420,6 +442,38 @@ abstract class CosmoDatabase : RoomDatabase() {
             }
         }
 
+        // VERSION 9 -> 10
+        // Stores automatic lecture generation settings independently of lecture records.
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `upsc_lecture_schedules` (
+                        `subjectId` INTEGER NOT NULL,
+                        `targetLectureCount` INTEGER NOT NULL,
+                        `generatedLectureCount` INTEGER NOT NULL,
+                        `startDate` TEXT NOT NULL,
+                        `lectureTimeMinutes` INTEGER NOT NULL,
+                        `allowedDaysCsv` TEXT NOT NULL,
+                        `skipSunday` INTEGER NOT NULL,
+                        `isEnabled` INTEGER NOT NULL,
+                        `isPaused` INTEGER NOT NULL,
+                        `nextLectureDate` TEXT,
+                        `nextRunAtMillis` INTEGER,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`subjectId`),
+                        FOREIGN KEY(`subjectId`) REFERENCES `upsc_subject_progress`(`id`)
+                        ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_upsc_lecture_schedules_subjectId` ON `upsc_lecture_schedules` (`subjectId`)"
+                )
+            }
+        }
+
         // DATABASE INITIALIZATION
         fun getDatabase(context: Context): CosmoDatabase {
 
@@ -438,7 +492,8 @@ abstract class CosmoDatabase : RoomDatabase() {
                         MIGRATION_5_6,
                         MIGRATION_6_7,
                         MIGRATION_7_8,
-                        MIGRATION_8_9
+                        MIGRATION_8_9,
+                        MIGRATION_9_10
                     )
                     .build()
 
